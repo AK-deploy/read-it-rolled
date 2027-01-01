@@ -36,7 +36,7 @@ def main():
         for _ in range(per):
             if left.sum() < 200: break
             c = Pz[rng.choice(np.flatnonzero(left))] + rng.uniform(-30, 30, 3); near = (np.abs(Pz - c) < 110).all(1); left &= ~(np.abs(Pz - c) < 60).all(1); jobs.append((sc, seg, np.round(c - P / 2).astype(int), Pz[near], n[near], y[near]))
-    geo, M, nets, t0 = Iron(), Mark(), [], time.time(); geo.mirror = True
+    geo, M, nets, t0 = Iron(), Mark(), [], time.time()
     with contextlib.redirect_stdout(io.StringIO()):
         for k, u in READERS.items(): nets.append(load_reader(get(u, f"{LIFT}/weights/{k}.pth"))[0].eval())
     R, D, Y, G, C = [], [], [], [], []

@@ -28,7 +28,7 @@ class Slab:
 
     def centre(self, z): return np.stack([np.interp(z, self.cp[:, 0], self.cp[:, k]) for k in (1, 2)], -1)
 
-    def turn(self, w): w = w / np.linalg.norm(w); z = np.array([1., 0, 0]); v = -(z - (z @ w) * w); v /= np.linalg.norm(v); self.R = np.stack([w, v, np.cross(w, -v)])        # the public scans are left-handed, so this is what puts letters the right way round
+    def turn(self, w): w = w / np.linalg.norm(w); z = np.array([1., 0, 0]); v = z - (z @ w) * w; v /= np.linalg.norm(v); self.R = np.stack([w, v, np.cross(w, v)])        # seen from inside the roll, down the page is up in z: this is how the hand-labelled lines of PHerc. 841 and 1447 read
 
     @torch.no_grad()
     def bend(self, vol1, dev="cuda", deep=640):
@@ -164,7 +164,7 @@ def main():
     VOL.update(SCROLLS); vol = volume(a.scroll); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
-    press, mark = Press(), Mark(); press.mirror = True; slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep).bend(volume(a.scroll, 1)); ct, mk, seen, ink = read_slab(vol, slab, mark, press, None if a.quick else net, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
+    press, mark = Press(), Mark(); slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep).bend(volume(a.scroll, 1)); ct, mk, seen, ink = read_slab(vol, slab, mark, press, None if a.quick else net, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
     if a.keep: np.savez(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy(), R=slab.R, B=slab.B, strip=slab.strip, **({"ink": (ink * 255).byte().cpu().numpy()} if ink is not None else {}))
     n = pages(a.out, a.scroll, slab, ct, mk, seen, ink, (press, net))
     print(f"LEAFDONE {n} pages; scan {t1 - t0:.0f} s, flatten and read {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)

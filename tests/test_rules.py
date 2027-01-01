@@ -57,10 +57,15 @@ def test_slab_places_points_where_it_took_them():
     assert np.abs(q - w).max() < .01
 
 
-def test_page_is_not_mirrored():
-    """the public scans are left-handed (x right, y down, z up), so on the page the line runs along w x up in array axes; the published labels of PHerc. 841 and 1447 read normally this way"""
-    import leaf
-    w, v, u = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96).R; assert np.dot(u, np.cross(w, -v)) > .99 and v[0] < -.99
+def test_letters_are_not_mirrored():
+    """On the hand-labelled sheets of PHerc. 841 (w00: N, MO, PE, EP) and 1447 (w058, w060) the text is upright and reads left to right when the
+    page runs down with z and right x down points outwards, in x, y, z. A slab's page must lie like that, and the frame the reader sees may be
+    turned by 180 degrees but not flipped."""
+    from leaf import Slab, Press
+    xyz = lambda a: np.asarray(a)[::-1]; s = Slab.__new__(Slab); rng = np.random.default_rng(0); press = Press("cpu")
+    for _ in range(20):
+        w = np.array([.2, 1, 1]) * rng.normal(size=3); s.turn(w); out, down, right = s.R; assert down[0] > 0 and np.cross(xyz(right), xyz(down)) @ xyz(out) > .99
+        n = torch.tensor(w / np.linalg.norm(w)).float()[:, None, None, None].expand(3, 4, 4, 4); u, v, o = (q.numpy() for q in press.frame(n, torch.ones(4, 4, 4), w)); assert np.cross(xyz(u), xyz(v)) @ xyz(o) > .99
 
 
 def test_slab_bends_with_a_squashed_roll():
