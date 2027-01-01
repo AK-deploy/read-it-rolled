@@ -41,5 +41,5 @@ def test_ink_lands_on_the_sheet_it_was_read_from():
 def test_a_wavy_stack_comes_out_flat():
     sys.path.insert(0, ROOT); import leaf
     D, H, W = 96, 256, 256; z, y, x = torch.meshgrid(*[torch.arange(n).float() + .5 - n / 2 for n in (D, H, W)], indexing="ij"); wave = 10 * torch.sin(x / 60) + .08 * y + 6 * torch.cos(y / 50); ph = 2 * math.pi * (z - wave) / 16
-    s, h = leaf.flatten((110 + 70 * torch.cos(ph)).clamp(1, 255), (torch.cos(ph) > .5).float()); m = slice(24, -24); k = len(s) // 2
-    assert wave[0][m, m].std() > 8 and (h[k] - wave[0])[m, m].std() < .5
+    h = leaf.flatten((110 + 70 * torch.cos(ph)).clamp(1, 255), (torch.cos(ph) > .5).float()); m = slice(3, -3); w = wave[0][4::8, 4::8]
+    assert w[m, m].std() > 8 and (h[D // 2] - w)[m, m].std() < .5

@@ -48,48 +48,84 @@ def read_slab(vol, slab, centre, press, net, mark, passes, rot, log=print):
     log(f"{n} cubes, {time.time() - t0:.0f} s"); mw.clamp_min_(1e-4); ok = ws > 1e-3; return ct.div_(mw).half(), ink.div_(ws.clamp_min_(1e-4)).half(), mk.div_(mw).half(), ok
 
 
-def flatten(ct, mark, grid=8, step=4, outer=10, cg=40, lam=.05):
-    """heights (S, H, W) above the slab's middle plane of surfaces that follow the sheets; the same least squares as in one cube, for a wide slab, done twice"""
-    def slopes(c, m, sig, smooth):
-        n, conf = directions(c.float(), m.float(), sig); n = n * torch.where(n[:1] < 0, -1., 1.); nw = n[0].clamp_min(.25); f = torch.stack([-n[2] / nw * conf, -n[1] / nw * conf, conf])
-        return L.blur(f[:, None], smooth / 4)[:, 0]
-    def solve(f, n):
-        D, H, W = n; gh, gw = H // grid, W // grid; s = torch.arange(-D / 2 + 8, D / 2 - 7, step, device=f.device); h = s[:, None, None].expand(len(s), gh, gw).clone(); ys, xs = ((torch.arange(k, device=f.device) + .5) / k * 2 - 1 for k in (gh, gw)); Y, X = torch.meshgrid(ys, xs, indexing="ij"); anc = 1e-3
-        for it in range(outer):
-            q = torch.stack([X.expand_as(h), Y.expand_as(h), h / (D / 2)], -1)[None]; a = F.grid_sample(f[None], q, mode="bilinear", padding_mode="zeros", align_corners=False)[0]; c = a[2] + 1e-3; gu, gv = a[0] / a[2].clamp_min(1e-4), a[1] / a[2].clamp_min(1e-4); wu, wv = .5 * (c[:, :, 1:] + c[:, :, :-1]), .5 * (c[:, 1:] + c[:, :-1]); tu, tv = wu * .5 * (gu[:, :, 1:] + gu[:, :, :-1]) * grid, wv * .5 * (gv[:, 1:] + gv[:, :-1]) * grid
-            def A(t):
-                du, dv = wu * (t[:, :, 1:] - t[:, :, :-1]), wv * (t[:, 1:] - t[:, :-1]); o = anc * t - F.pad(du, (0, 1)) + F.pad(du, (1, 0)) - F.pad(dv, (0, 0, 0, 1)) + F.pad(dv, (0, 0, 1, 0))
-                for d, m in ((1, gh), (2, gw)):
-                    k = lam * (t.narrow(d, 2, m - 2) - 2 * t.narrow(d, 1, m - 2) + t.narrow(d, 0, m - 2)); o.narrow(d, 0, m - 2).add_(k); o.narrow(d, 1, m - 2).sub_(k, alpha=2); o.narrow(d, 2, m - 2).add_(k)
-                return o
-            b = anc * s[:, None, None] - F.pad(tu, (0, 1)) + F.pad(tu, (1, 0)) - F.pad(tv, (0, 0, 0, 1)) + F.pad(tv, (0, 0, 1, 0)); x = h.clone(); r = b - A(x); p = r.clone(); rs = (r * r).sum((1, 2), keepdim=True)
-            for _ in range(cg): Ap = A(p); al = rs / (p * Ap).sum((1, 2), keepdim=True).clamp_min(1e-12); x = x + al * p; r = r - al * Ap; rn = (r * r).sum((1, 2), keepdim=True); p = r + rn / rs.clamp_min(1e-12) * p; rs = rn
-            h = .3 * h + .7 * x if it < outer - 1 else x
-        return s, F.interpolate(torch.cummax(h, 0)[0][None], size=(H, W), mode="bilinear", align_corners=False)[0]
-    n = ct.shape; s, h = solve(slopes(ct, mark, (4., 4., 4.), 4.), n); t = torch.arange(n[0], device=ct.device) + .5 - n[0] / 2; h1 = at_depth(s, h, t); c2, m2 = press_flat(ct, h1), press_flat(mark, h1); s2, d = solve(slopes(c2, m2, (3., 12., 12.), 2.), n); return s2, torch.stack([torch.gather(h1, 0, i[None])[0] * (1 - f) + torch.gather(h1, 0, (i + 1)[None])[0] * f for k in d for p in [(k + n[0] / 2 - .5).clamp(0, n[0] - 1.001)] for i in [p.floor().long()] for f in [p - i]])
+def solve(f, n, outer=10, cg=60, lam=.05, grid=8, step=4):
+    """surfaces that follow the slopes f (3, d, h, w: slope along u, along v, confidence; the slopes already multiplied by it): heights (S, H/8, W/8)"""
+    D, H, W = n; gh, gw = H // grid, W // grid; s = torch.arange(-D / 2 + 8, D / 2 - 7, step, device=f.device); h = s[:, None, None].expand(len(s), gh, gw).clone(); ys, xs = ((torch.arange(k, device=f.device) + .5) / k * 2 - 1 for k in (gh, gw)); Y, X = torch.meshgrid(ys, xs, indexing="ij"); mid = 1e-2 * torch.exp(-(X ** 2 + Y ** 2) / .02) + 1e-5
+    for it in range(outer):
+        q = torch.stack([X.expand_as(h), Y.expand_as(h), h / (D / 2)], -1)[None]; a = F.grid_sample(f[None], q, mode="bilinear", padding_mode="zeros", align_corners=False)[0]; c = a[2] + 1e-3; gu, gv = a[0] / a[2].clamp_min(1e-4), a[1] / a[2].clamp_min(1e-4); wu, wv = .5 * (c[:, :, 1:] + c[:, :, :-1]), .5 * (c[:, 1:] + c[:, :-1]); tu, tv = wu * .5 * (gu[:, :, 1:] + gu[:, :, :-1]) * grid, wv * .5 * (gv[:, 1:] + gv[:, :-1]) * grid
+
+        def A(t):
+            du, dv = wu * (t[:, :, 1:] - t[:, :, :-1]), wv * (t[:, 1:] - t[:, :-1]); o = mid * t - F.pad(du, (0, 1)) + F.pad(du, (1, 0)) - F.pad(dv, (0, 0, 0, 1)) + F.pad(dv, (0, 0, 1, 0))
+            for d, m in ((1, gh), (2, gw)): k = lam * (t.narrow(d, 2, m - 2) - 2 * t.narrow(d, 1, m - 2) + t.narrow(d, 0, m - 2)); o.narrow(d, 0, m - 2).add_(k); o.narrow(d, 1, m - 2).sub_(k, alpha=2); o.narrow(d, 2, m - 2).add_(k)
+            return o
+        b = mid * s[:, None, None] - F.pad(tu, (0, 1)) + F.pad(tu, (1, 0)) - F.pad(tv, (0, 0, 0, 1)) + F.pad(tv, (0, 0, 1, 0)); x = h.clone(); r = b - A(x); p = r.clone(); rs = (r * r).sum((1, 2), keepdim=True)
+        for _ in range(cg): Ap = A(p); al = rs / (p * Ap).sum((1, 2), keepdim=True).clamp_min(1e-12); x = x + al * p; r = r - al * Ap; rn = (r * r).sum((1, 2), keepdim=True); p = r + rn / rs.clamp_min(1e-12) * p; rs = rn
+        h = .3 * h + .7 * x if it < outer - 1 else x
+    return s, torch.cummax(h, 0)[0]
+
+
+def tilt(ct, mark, sig, smooth):
+    """slopes from the structure tensor"""
+    n, conf = directions(ct.float(), mark.float(), sig); n = n * torch.where(n[:1] < 0, -1., 1.); nw = n[0].clamp_min(.25); return L.blur(torch.stack([-n[2] / nw * conf, -n[1] / nw * conf, conf])[:, None], smooth / 4)[:, 0]
+
+
+def slide(cols, cell, reach=8, win=14.):
+    """slopes from sliding neighbouring columns against each other until their sheets line up, as in seismic maps. cols (C, D, h, w): mean CT and mark of every column"""
+    def gb(x): k = L.gauss1d(win, x.device); r = len(k) // 2; a = x.movedim(0, -1); b = a.reshape(-1, 1, a.shape[-1]); return F.conv1d(F.pad(b, (r, r)), k.view(1, 1, -1)).view(a.shape).movedim(-1, 0)
+    def pair(A, B):
+        best = []
+        for d in range(-reach, reach + 1):
+            m = 0
+            for a, b in zip(A, B): c = torch.roll(b, -d, 0); c[max(len(c) - d, 0) if d > 0 else 0: None if d > 0 else -d] = 0; m = m + gb(a * c) / (gb(a * a) * gb(c * c)).sqrt().clamp_min(1e-4)
+            best.append(m / len(A))
+        m = torch.stack(best); v, i = m.max(0); j = i.clamp(1, 2 * reach - 1); l, c, r = (m.gather(0, (j + e)[None])[0] for e in (-1, 0, 1)); d = j - reach + (.5 * (l - r) / (l - 2 * c + r).clamp_max(-1e-6)).clamp(-.5, .5); return d.float(), (v.clamp_min(0) ** 2) * ((i > 0) & (i < 2 * reach))
+    cols = [x - gb(x) / gb(torch.ones_like(x)) for x in cols]; out = []
+    for ax in (2, 1):
+        n = cols[0].shape[ax]; d, c = pair([x.narrow(ax, 0, n - 1) for x in cols], [x.narrow(ax, 1, n - 1) for x in cols]); pad = (1, 0) if ax == 2 else (0, 0, 1, 0); pad2 = (0, 1) if ax == 2 else (0, 0, 0, 1); dc = d * c / cell; out.append((F.pad(dc, pad) + F.pad(dc, pad2), F.pad(c, pad) + F.pad(c, pad2)))
+    c = .5 * (out[0][1] + out[1][1]); return torch.stack([out[0][0] / out[0][1].clamp_min(1e-4) * c, out[1][0] / out[1][1].clamp_min(1e-4) * c, c])
+
+
+def sample(v, h, pool=1):
+    """v (D,H,W) at the heights h (N, H/8, W/8), sheet by sheet; pool > 1 averages squares of the page"""
+    D, H, W = v.shape; o = []
+    for a in h.split(12):
+        p = F.interpolate(a[None], size=(H, W), mode="bilinear", align_corners=False)[0] + D / 2 - .5; i = p.floor().long(); f = p - i; ok = (p >= 0) & (p <= D - 1); i = i.clamp(0, D - 2); r = (torch.gather(v, 0, i).float() * (1 - f) + torch.gather(v, 0, i + 1).float() * f) * ok; o.append(F.avg_pool2d(r[None], pool)[0] if pool > 1 else r.to(v.dtype) if len(h) > 12 else r)
+    return torch.cat(o)
+
+
+def flatten(ct, mark, slides=4, log=None):
+    """heights (D, H/8, W/8) of the D flat depths of a slab: two rounds of local tilt, then rounds of sliding neighbouring columns"""
+    n = ct.shape; D = n[0]; t = torch.arange(D, device=ct.device) + .5 - D / 2; full = lambda s, h: at_depth(s, h, t); h = full(*solve(tilt(ct, mark, (4., 4., 4.), 4.), n))
+    def more(f): d = full(*solve(f, n)); p = (d + D / 2 - .5).clamp(0, D - 1.001); i = p.floor().long(); r = p - i; return torch.gather(h, 0, i) * (1 - r) + torch.gather(h, 0, i + 1) * r + (d + D / 2 - .5 - p)
+    if log: log(0, h)
+    h = more(tilt(sample(ct, h), sample(mark, h), (3., 12., 12.), 2.))
+    if log: log(1, h)
+    for k in range(slides):
+        cell = 32 if k < slides // 2 else 16; cols = torch.stack([sample(ct, h, cell) / 40, sample(mark, h, cell) * 4]); h = more(slide(cols, cell))
+        if log: log(k + 2, h)
+    return h
 
 
 def at_depth(s, h, t):
     f = (t - s[0]) / (s[1] - s[0]); j = f.floor().clamp(0, len(s) - 2).long(); r = (f - j).clamp(0, 1)[:, None, None]; return h[j] * (1 - r) + h[j + 1] * r + ((t - s[0]).clamp_max(0) + (t - s[-1]).clamp_min(0))[:, None, None]
 
 
-def press_flat(v, h):
-    """v (D,H,W) sampled at the heights h (N,H,W)"""
-    def part(h): D = v.shape[0]; p = h + D / 2 - .5; i = p.floor().long(); f = p - i; ok = (p >= 0) & (p <= D - 1); i = i.clamp(0, D - 2); return (torch.gather(v, 0, i).float() * (1 - f) + torch.gather(v, 0, i + 1).float() * f) * ok
-    return part(h) if len(h) <= 16 else torch.cat([part(a).to(v.dtype) for a in h.split(16)])
+def pages(out, scroll, slab, ct, ink, mk, seen, every=3, slides=4):
+    with torch.no_grad():
+        h = flatten(ct * seen, mk, slides); D, W = ct.shape[0], ct.shape[2]; t = torch.arange(6, D - 6, every); I, C, K, N = [], [], [], []; sn = seen.half()
+        for d in t.tolist(): hh = h[d:d + 1]; ok = sample(sn, hh)[0] > .5; I.append(((sum(sample(ink, hh + e)[0] for e in range(-2, 3)) / 5 * ok) * 255).byte().cpu().numpy()); C.append((sum(sample(ct, hh + e)[0] for e in (-1, 0, 1)) / 3 * ok).byte().cpu().numpy()); K.append(ok.cpu().numpy()); N.append(hh[0, h.shape[1] // 2].cpu().numpy())
+    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=np.stack(I), ct=np.stack(C), ok=np.stack(K), lines=np.stack(N), depth=(t + .5 - D / 2).numpy(), slice=ct[:, c].byte().cpu().numpy(), slice_ink=(ink[:, c] * 255).byte().cpu().numpy(), at=slab.at, R=slab.R, heights=h[t].cpu().numpy(), scroll=scroll); return len(I)
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll"); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--passes", type=int, default=2); ap.add_argument("--careful", action="store_true", help="read every sheet also upside down"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll"); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--passes", type=int, default=2); ap.add_argument("--careful", action="store_true", help="read every sheet also upside down"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
     VOL.update(SCROLLS); vol = volume(a.scroll); cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(f"{ROOT}/lift/umbilicus/umb_{a.scroll}.json"))["control_points"]), float); centre = lambda z: np.array([np.interp(z, cp[:, 0], cp[:, 1]), np.interp(z, cp[:, 0], cp[:, 2])]); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
     press, mark = Press(), Mark(); slab = Slab((a.z, a.y, a.x), np.array([a.y, a.x]) - centre(a.z), a.wide, a.deep); ct, ink, mk, seen = read_slab(vol, slab, centre, press, net, mark, a.passes, a.careful, lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
-    with torch.no_grad():
-        np.savez_compressed(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), ink=(ink * 255).byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=np.packbits(seen.cpu().numpy())); s, h = flatten(ct * seen, mk); t = torch.arange(float(s[0]), float(s[-1]), 3, device="cuda"); I, C, K, N = [], [], [], []; seen = seen.float()
-        for d in t: hh = at_depth(s, h, d[None]); ok = press_flat(seen, hh)[0] > .5; I.append(((sum(press_flat(ink, hh + e)[0] for e in range(-2, 3)) / 5 * ok) * 255).byte().cpu().numpy()); C.append((sum(press_flat(ct, hh + e)[0] for e in (-1, 0, 1)) / 3 * ok).byte().cpu().numpy()); K.append(ok.cpu().numpy()); N.append(hh[0, a.wide // 2, ::8].cpu().numpy())
-    c = a.wide // 2; np.savez_compressed(f"{a.out}/pages.npz", ink=np.stack(I), ct=np.stack(C), ok=np.stack(K), lines=np.stack(N), depth=t.cpu().numpy(), slice=ct[:, c].byte().cpu().numpy(), slice_ink=(ink[:, c] * 255).byte().cpu().numpy(), at=[a.z, a.y, a.x], R=slab.R, heights=torch.stack([at_depth(s, h, d[None])[0, 4::8, 4::8] for d in t]).cpu().numpy().astype(np.float32), scroll=a.scroll)
-    print(f"LEAFDONE {len(I)} pages; ink {t1 - t0:.0f} s, pages {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
+    if a.keep: np.savez_compressed(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), ink=(ink * 255).byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy())
+    n = pages(a.out, a.scroll, slab, ct, ink, mk, seen)
+    print(f"LEAFDONE {n} pages; ink {t1 - t0:.0f} s, pages {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
 
 
 if __name__ == "__main__": main()
