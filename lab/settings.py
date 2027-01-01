@@ -1,6 +1,6 @@
-"""settings.py OUT.npz [PER] [SEED]: which one setting to use for every scroll. Same cubes for every row, on PHerc0846A (crushed), PHerc0841 and PHerc1447.
+"""settings.py OUT.npz [PER] [SEED]: which one setting to use for every scroll. m7 alone is used: "both" won on the cubes of seed 11 and not on those of seed 12. Same cubes for every row, on PHerc0846A (crushed), PHerc0841 and PHerc1447.
 Rows: what shows where the sheets run (ct, m7, or both together) x ink reader x depth window moved by -2, 0 or +2 layers. Nothing was trained on these scrolls.
-Every value is ink at a point of a traced sheet, read from one cube. settings.py OUT.npz --report prints the table again; --few keeps only argus-v3 and the middle window; --ways asks whether reading mirrored letters as well helps."""
+Every value is ink at a point of a traced sheet, read from one cube. settings.py OUT.npz --report prints the table again; --few keeps only argus-v3 and the middle window; --ways asks whether reading mirrored letters as well helps, and whether m7 may see the cube in one go."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import glob, contextlib
 from iron import *
@@ -10,8 +10,8 @@ VOL["PHerc0846A"] = "20250728152254-9.362um-1.2m-113keV-masked.zarr"
 READERS = {"argus-v3": "https://huggingface.co/ruiconte/argus-v3/resolve/main/argus-v3.pth", "argus-v3-rot": "https://huggingface.co/sgoutteb/argus-v3-rot/resolve/main/argus-v3-rot.pth", "reader-v4": "https://huggingface.co/domenicor046/reader-v4/resolve/main/reader-v4.pth"}
 GEO = {"ct": 0., "m7": 1., "both": .5}; SHIFT = (-2, 0, 2); FEW = "--few" in sys.argv
 if FEW: sys.argv.remove("--few"); READERS = {"argus-v3": READERS["argus-v3"]}; SHIFT = (0,)
-WAYS = "--ways" in sys.argv        # only the chosen setting: letters read upright and turned by 180 degrees, against the same two readings plus both mirrored
-if WAYS: sys.argv.remove("--ways"); READERS = {"argus-v3": READERS["argus-v3"]}; SHIFT = (0,); GEO = {"both": .5}
+WAYS = "--ways" in sys.argv        # letters read upright and turned by 180 degrees, against the same two readings plus both mirrored; m7 in 8 windows, against m7 on the whole cube at once
+if WAYS: sys.argv.remove("--ways"); READERS = {"argus-v3": READERS["argus-v3"]}; SHIFT = (0,); GEO = {"m7": 1., "m7 whole": 1.}
 TURNS = {"2 ways": ((), (1, 2)), "4 ways": ((), (1, 2), (1,), (2,))}
 
 
@@ -49,9 +49,11 @@ def main():
     R, D, Y, G, C = [], [], [], [], []
     with ThreadPoolExecutor(4) as ex:
         for k, ((sc, seg, st, Pz, n, y), crop) in enumerate(zip(jobs, ex.map(lambda j: read_crop(vols[j[0]], j[2]), jobs))):
-            pz = torch.tensor(Pz - st - (P / 2 - .5)).cuda().float(); mk = F.interpolate(M(crop)[None, None], scale_factor=2, mode="trilinear")[0, 0]; d = n.mean(0); row = []; off = []
+            pz = torch.tensor(Pz - st - (P / 2 - .5)).cuda().float(); mk = {}; d = n.mean(0); row = []; off = []
             for name, a in GEO.items():
-                geo.share = a; g = geo.sheets(crop, d / np.linalg.norm(d), mark=mk if a else None, passes=2); t = follow(g, pz); off.append([float((t.abs() < 3).float().mean()), float(t.abs().mean())] if len(t) > 200 else [np.nan] * 2)
+                geo.share = a; M.whole = name.endswith("whole")
+                if a and M.whole not in mk: mk[M.whole] = F.interpolate(M(crop)[None, None], scale_factor=2, mode="trilinear")[0, 0]
+                g = geo.sheets(crop, d / np.linalg.norm(d), mark=mk[M.whole] if a else None, passes=2); t = follow(g, pz); off.append([float((t.abs() < 3).float().mean()), float(t.abs().mean())] if len(t) > 200 else [np.nan] * 2)
                 g = narrow(g, pz); p, ok = read(geo, g, nets)
                 for b in range(len(SHIFT)): v, ins = at_points(g, [*p[:, b], ok[b]], pz); row.append(torch.where(ins & (v[-1] > .5), v[:-1] / v[-1].clamp_min(1e-3), torch.nan).cpu().numpy())
             R.append(np.stack(row).reshape(len(GEO), len(SHIFT), len(TURNS) if WAYS else len(nets), -1)); D.append(off); Y.append(y); G += [seg] * len(y); C += [k] * len(y)

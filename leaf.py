@@ -9,8 +9,6 @@ SCROLLS = {k: v["volume"].split("/volumes/")[1][:-2] for k, v in json.load(open(
 
 
 class Press(Iron):
-    share = .5      # half the CT, half the m7 mark: the one setting that did best over flat and crushed scrolls (lab/settings.py)
-
     def voxels(self, g, p, ok):
         """ink on the surfaces back to the voxels of the cube, and the weight of every voxel (the lift's own last step)"""
         T, S, H = self.tile, len(g["H"]), g["H"]; lo, hi = math.floor(float(H.min())) - 1, math.ceil(float(H.max())) + 2; wi = torch.arange(lo, hi, device=self.dev).float(); Hc = H.permute(1, 2, 0).reshape(-1, S).contiguous(); W = wi[None].expand(T * T, -1).contiguous(); j = torch.searchsorted(Hc, W).clamp(1, S - 1)

@@ -52,13 +52,16 @@ class Iron(Geo):
 
 class Mark:
     """scrollprize/surface_m7_nnunet on one cube, at half resolution (network code: xThreeh/crushed-ink, MIT)"""
-    def __init__(self, folder=ROOT + "/crushed"):
+    def __init__(self, folder=ROOT + "/crushed", whole=False):
+        self.whole = whole      # the cube in one go instead of 8 overlapping windows
         sys.path.insert(0, folder); from crushed_ink import load_surface, fetch; self.net = load_surface(fetch(f"{folder}/weights/m7.pth"))       # fetch checks the SHA-256
         self.net = self.net.cuda().eval(); g = torch.exp(-.5 * ((torch.arange(96).cuda() - 47.5) / 12) ** 2); self.g = (g[:, None, None] * g[:, None] * g).clamp_min(1e-4)
 
     @torch.no_grad()
     def __call__(self, crop):
         x = (torch.as_tensor(crop).cuda().float().clamp(0, 212) - 87.544) / 47.744; o = torch.zeros((128,) * 3).cuda(); t = torch.zeros_like(o)
+        if self.whole:
+            with torch.autocast("cuda", dtype=torch.float16): return self.net(x[None, None]).float().softmax(1)[0, 1]
         for c in np.ndindex(2, 2, 2):
             q = tuple(slice(i * 64, i * 64 + 192) for i in c); h = tuple(slice(i * 32, i * 32 + 96) for i in c)
             with torch.autocast("cuda", dtype=torch.float16): y = self.net(x[q][None, None]).float().softmax(1)[0, 1]
