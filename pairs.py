@@ -67,13 +67,15 @@ def main():
     # which way each traced sheet faces: the direction in which argus-v3, run on our own surfaces, agrees with its published map
     with ThreadPoolExecutor(6) as ex:
         for s in S: s["vote"] = []
-        for (s, st, f, t, n), crop in ex.map(fetch, [draw(s, True) for s in S for _ in range(3)]):
+        for q, ((s, st, f, t, n), crop) in enumerate(ex.map(fetch, [draw(s, True) for s in S for _ in range(2)])):
+            if q % 10 == 0: print("direction check", q, "of", 2 * len(S), flush=True)
             if not np.linalg.norm(n) > 0 or (crop > 0).mean() < .5: continue
             n = n / np.linalg.norm(n); r = []
             for sg in (1, -1):
                 g = geo.sheets(crop, n * sg); R = raster(geo, g, f, t, st)
                 if R is None: break
-                p, ok = read_sheets(geo, g, argus, rot=False); h, tt, m = R; d = g["H"] - h[None]; k = d.abs().argmin(0, keepdim=True); m = m & (d.gather(0, k)[0].abs() < 3) & (ok.gather(0, k)[0] > .5)
+                h, tt, m = R; d = g["H"] - h[None]; b = int(((d.abs() < 3) & m[None]).float().mean((1, 2)).argmax()); b = min(max(b, 1), len(d) - 2); g["H"] = g["H"][b - 1:b + 2]; d = d[b - 1:b + 2]     # only the surfaces at the traced sheet
+                p, ok = read_sheets(geo, g, argus, rot=False); k = d.abs().argmin(0, keepdim=True); m = m & (d.gather(0, k)[0].abs() < 3) & (ok.gather(0, k)[0] > .5)
                 if m.sum() < 5000: break
                 r.append(float(torch.corrcoef(torch.stack([p.gather(0, k)[0][m], tt[0][m]]))[0, 1]))
             if len(r) == 2: s["vote"].append(r)
