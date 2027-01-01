@@ -20,13 +20,16 @@ def tensor(x, ref, sig_grad=1.0, sig=(4.0, 4.0, 4.0)):
     return torch.stack([torch.stack([J[0], J[3], J[4]], -1), torch.stack([J[3], J[1], J[5]], -1), torch.stack([J[4], J[5], J[2]], -1)], -2)
 
 
-def directions(x, mark=None, sig=(4.0, 4.0, 4.0)):
-    """normals and their confidence; mark: where the public surface network sees sheets (0 to 1), or None to use the CT itself"""
+def directions(x, mark=None, sig=(4.0, 4.0, 4.0), share=1.):
+    """normals and their confidence; mark: where the public surface network sees sheets (0 to 1), or None to use the CT itself; share: how much the mark counts beside the CT"""
     A = tensor(x, x, sig=sig); tr = A.diagonal(dim1=-2, dim2=-1).sum(-1); M = A if mark is None else tensor(mark * 255, x, sig=sig); t = M.diagonal(dim1=-2, dim2=-1).sum(-1)
+    if mark is not None and share < 1: md = lambda v: v[v > 0].median().clamp_min(1e-6) if (v > 0).any() else torch.ones((), device=v.device); M = (1 - share) * A / md(tr) + share * M / md(t); t = M.diagonal(dim1=-2, dim2=-1).sum(-1)
     v, e1, e2 = top_eig(M / (t[..., None, None] + 1e-6)); return v.float().permute(3, 0, 1, 2), (e1 - e2).float() * (tr > .02 * tr[tr > 0].median() if (tr > 0).any() else tr > 0)
 
 
 class Iron(Geo):
+    share = 1.
+
     def flat(self, g, vol):
         """vol in the flattened frame (t, v, u), t counted in voxels from the middle"""
         T = self.tile; a = torch.arange(T, device=self.dev) + .5 - T / 2; V, U = torch.meshgrid(a, a, indexing="ij"); h = self.depth(g, a[:, None, None].expand(T, T, T)); q = U[None, ..., None] * g["u"] + V[None, ..., None] * g["v"] + h[..., None] * g["w"]
@@ -39,10 +42,10 @@ class Iron(Geo):
 
     @torch.no_grad()
     def sheets(self, crop, outward, mark=None, passes=1, sig2=(3.0, 10.0, 10.0), smooth2=2.0):
-        x = torch.as_tensor(crop, device=self.dev).float(); mk = None if mark is None else torch.as_tensor(mark, device=self.dev).float(); n, c = directions(x, mk); u, v, w = self.frame(n, c, outward); up = lambda h: F.interpolate(h[:, None], size=(self.tile,) * 2, mode="bilinear", align_corners=False)[:, 0]
+        x = torch.as_tensor(crop, device=self.dev).float(); mk = None if mark is None else torch.as_tensor(mark, device=self.dev).float(); n, c = directions(x, mk, share=self.share); u, v, w = self.frame(n, c, outward); up = lambda h: F.interpolate(h[:, None], size=(self.tile,) * 2, mode="bilinear", align_corners=False)[:, 0]
         s, h = self.heights(n, c, u, v, w, P); g = dict(x=x, u=u, v=v, w=w, s=s, H=up(h)); E = torch.eye(3, device=self.dev); keep = self.smooth
         for _ in range(passes - 1):
-            fx = self.flat(g, x); n, c = directions(fx, None if mk is None else self.flat(g, mk), sig2); n = n * torch.where(n[:1] < 0, -1., 1.); self.smooth = smooth2
+            fx = self.flat(g, x); n, c = directions(fx, None if mk is None else self.flat(g, mk), sig2, self.share); n = n * torch.where(n[:1] < 0, -1., 1.); self.smooth = smooth2
             s2, h2 = self.heights(n, c, E[2], E[1], E[0], P); self.smooth = keep; H = self.depth(g, up(h2)); g = dict(g, s=s2, H=torch.cummax(H, 0)[0] + 1e-3 * torch.arange(len(H), device=self.dev)[:, None, None])
         return g
 
