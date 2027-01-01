@@ -26,9 +26,9 @@ Two slabs of 1024 × 1024 × 192 voxels (about 9 × 9 × 1.7 mm), held against f
 | Scroll | Traced sheet | Share of our page it crosses | Median distance | Within 4 voxels | Ink against the label (AUC) |
 |---|---|---|---|---|---|
 | PHerc. 1447 | w058 | 88% | 1.3 voxels | 93% | 0.88 |
-| PHerc. 1447 | w060 | 59% | 1.2 voxels | 87% | 0.91 |
-| PHerc. 841 | …896 | 32% | 2.0 voxels | 71% | 0.81 |
-| PHerc. 841 | …405 | 27% | 2.9 voxels | 57% | 0.93 |
+| PHerc. 1447 | w060 | 59% | 1.2 voxels | 87% | 0.92 |
+| PHerc. 841 | …896 | 32% | 2.0 voxels | 73% | 0.80 |
+| PHerc. 841 | …405 | 27% | 1.7 voxels | 79% | 0.92 |
 
 One voxel is 8.64 µm in PHerc. 1447 and 9.37 µm in PHerc. 841. One slab took 5 to 6 minutes on a free Colab T4, after the downloads. To repeat a row: `python check_page.py pages w058`. More pictures: [w058](docs/PHerc1447-w058.png), [the weakest sheet, …405](docs/PHerc0841-405.png).
 
@@ -37,8 +37,11 @@ One voxel is 8.64 µm in PHerc. 1447 and 9.37 µm in PHerc. 841. One slab took 5
 ## What it cannot do
 
 - It gives letter shapes, not a text. Nobody who reads Greek papyri has looked at these pages.
-- On the weakest sheet, 43% of the area compared lies more than 4 voxels off, and there the page may show ink from a neighbouring sheet. An earlier run that differed only in reading mirrored letters had 21% there, so a small change can move a page.
+- On the weakest sheet, 27% of the area compared lies more than 4 voxels off, and there the page may show ink from a neighbouring sheet. A second run, which showed the ink reader mirrored letters, had 43% there on sheet …405, so a small change can move a page.
+- The pages on the site and the pictures here come from that second run. They were turned the right way round afterwards.
 - Only two scrolls were checked, at one point each, chosen because traced sheets exist there. We also adjusted the method while checking it on these four sheets, so a new place may do worse. The other 12 scrolls are untested.
 - The notebook's commands were run on a fresh Colab T4. The notebook itself has not been clicked through.
+
+**Correction, 1 January 2027.** Our December entry said that the public scans are left-handed and that the lift we started from shows its reader mirrored letters. That was wrong. It turns them by 180 degrees, which its reader allows for. [METHOD.md](METHOD.md) has the check.
 
 Made by Asish Kumar and Akash Kumar with an AI assistant (Claude) writing code and text. Code: [MIT](LICENSE); `lift/` and `crushed/` carry their own licences.
