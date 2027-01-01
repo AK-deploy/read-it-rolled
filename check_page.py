@@ -32,7 +32,7 @@ def traced(name, at):
 
 
 def main():
-    out, w = sys.argv[1:3]; d = np.load(out + "/pages.npz"); I, K, Hh, at = d["ink"], d["ok"], d["heights"], d["at"]; N = I.shape[1]; slab = Slab(str(d["scroll"]), at, N, d["slice"].shape[0]); p, y = traced(w, at); q = slab.place(p)
+    out, w = sys.argv[1:3]; d = np.load(out + "/pages.npz"); I, K, Hh, at = d["ink"], d["ok"], d["heights"], d["at"]; N = I.shape[1]; slab = Slab(str(d["scroll"]), at, N, 2 * int(round(float(-d["depth"][0]))) + 12, d["R"], d["B"]); p, y = traced(w, at); q = slab.place(p)
     v, u = np.round(q[:, 1] + N / 2 - .5).astype(int), np.round(q[:, 2] + N / 2 - .5).astype(int); k = (v >= 0) & (v < N) & (u >= 0) & (u < N) & (np.abs(q[:, 0]) < slab.n[0] / 2); c = np.zeros((3, N * N)); idx = v[k] * N + u[k]
     for r, t in enumerate((np.ones(k.sum()), q[k, 0], y[k].astype(float))): np.add.at(c[r], idx, t)
     bl = lambda x: F.avg_pool2d(torch.tensor(x).view(1, 1, N, N), 3, 1, 1)[0, 0].numpy(); cnt, hs, ls = (bl(x) for x in c); have = cnt > 0; z = np.where(have, hs / np.maximum(cnt, 1e-9), np.nan); L_ = np.where(have, ls / np.maximum(cnt, 1e-9), 0) > .5

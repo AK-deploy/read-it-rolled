@@ -21,9 +21,9 @@ def get(key, path, tries=6):
             time.sleep(2 ** t)
 
 
-def volume(scroll):
+def volume(scroll, level=0):
     import zarr
-    return zarr.open_array(f"{S3}{scroll}/volumes/{VOL[scroll]}/0", mode="r", storage_options={"anon": True})
+    return zarr.open_array(f"{S3}{scroll}/volumes/{VOL[scroll]}/{level}", mode="r", storage_options={"anon": True})
 
 
 def read_crop(vol, st, tries=6):

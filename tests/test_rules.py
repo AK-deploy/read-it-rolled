@@ -47,12 +47,20 @@ def test_a_wavy_stack_comes_out_flat():
 
 def test_slab_places_points_where_it_took_them():
     import leaf
-    s = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96); p = s.points((0, 0, 0), s.n, "cpu")[::19, ::37, ::41]; q = s.place(p.reshape(-1, 3).numpy().astype(float)); w = np.stack(np.meshgrid(*[np.arange(n)[::k] + .5 - n / 2 for n, k in zip(s.n, (19, 37, 41))], indexing="ij"), -1).reshape(-1, 3)
-    assert np.abs(q - w).max() < .01 and s.turn in (1, -1)
+    y, x = np.mgrid[:512, :512] / 80; s = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96, B=30 * np.sin(x) + 20 * np.cos(y)); p = s.points((0, 0, 0), s.n, "cpu")[::19, ::37, ::41]; q = s.place(p.reshape(-1, 3).numpy().astype(float)); w = np.stack(np.meshgrid(*[np.arange(n)[::k] + .5 - n / 2 for n, k in zip(s.n, (19, 37, 41))], indexing="ij"), -1).reshape(-1, 3)
+    assert np.abs(q - w).max() < .01
 
 
 def test_page_is_not_mirrored():
     """seen from the axis, along the line must be w x up, as in the lift this reader was made with"""
     import leaf
-    s = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96); c = s.points((48, 255, 255), (50, 258, 258), "cpu").numpy(); w, v, u = c[1, 0, 0] - c[0, 0, 0], c[0, 1, 0] - c[0, 0, 0], c[0, 0, 1] - c[0, 0, 0]
-    assert np.dot(u, -np.cross(w, -v)) > .9 and v[0] < -.9
+    w, v, u = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96).R; assert np.dot(u, -np.cross(w, -v)) > .99 and v[0] < -.99
+
+
+def test_slab_bends_with_a_squashed_roll():
+    import leaf
+    class Roll:                                                            # a made-up scan at half resolution: squashed rings, 12 voxels apart, around the real centre line
+        shape = (12148, 6000, 6000)
+        def __getitem__(self, k): z, y, x = (np.arange(s.start, s.stop) for s in k); r = np.hypot((y[:, None] - c[0]) * 1.5, x[None] - c[1]); return np.broadcast_to((120 + 80 * np.cos(2 * np.pi * r / 12)).astype(np.uint8), (len(z), len(y), len(x)))
+    at = (13560, 2616, 2928); s = leaf.Slab("PHerc1447", at, 512, 96); c = s.centre(at[0]) / 2; s.bend(Roll(), "cpu", 160); p = s.points((48, 0, 0), (49, 512, 512), "cpu")[0].numpy() / 2; r = np.hypot((p[..., 1] - c[0]) * 1.5, p[..., 2] - c[1]); flat = s.at / 2 + (np.mgrid[:512, :512][1].reshape(-1, 1) - 256) / 2 * s.R[2]; r0 = np.hypot((flat[:, 1] - c[0]) * 1.5, flat[:, 2] - c[1])
+    assert 2 * np.abs(r - r[256, 256]).max() < 24 and r0.std() > 3 * r.std(), (r.std(), r0.std())          # the sheet stays well inside the slab
