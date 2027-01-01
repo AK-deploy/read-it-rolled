@@ -47,7 +47,7 @@ class Iron(Geo):
 
 class Mark:
     """scrollprize/surface_m7_nnunet on one cube, at half resolution (network code: xThreeh/crushed-ink, MIT)"""
-    def __init__(self, folder="/content/crushed"):
+    def __init__(self, folder=ROOT + "/crushed"):
         sys.path.insert(0, folder); from crushed_ink import load_surface, WEIGHTS; p = get(WEIGHTS["m7.pth"][0], f"{folder}/weights/m7.pth"); self.net = load_surface(p).cuda().eval(); g = torch.exp(-.5 * ((torch.arange(96).cuda() - 47.5) / 12) ** 2); self.g = (g[:, None, None] * g[:, None] * g).clamp_min(1e-4)
 
     @torch.no_grad()

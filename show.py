@@ -1,9 +1,9 @@
 """show.py OUT.png SET I J SIZE tag=ckpt ...: what each reader sees, without the mesh, on a labelled piece of a test scroll.
 Crops on a fixed lattice are read alone and blended as in the full run; the traced sheet is used only to look the result up afterwards.
 SET is w058, w060 (PHerc1447) or the last digits of a PHerc0841 segment; I J SIZE is a window in cells of the traced grid (SIZE 0: list the best windows)."""
-import sys; sys.path.insert(0, "/content/lift/benchmark")
+import sys
 from geo import *
-from quick import normals, CACHE, get as _get
+from quick import normals
 import tifffile
 from PIL import Image, ImageDraw, ImageFont; Image.MAX_IMAGE_PIXELS = None
 

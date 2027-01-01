@@ -1,9 +1,9 @@
 """iron_test.py OUT.npz [PER]: does a second pass keep the surfaces on their sheet, and does the same reader then see more ink?
 Same cubes for every row: PHerc0846A (crushed; labels of HercUeNet), PHerc0841 and PHerc1447. The written side is taken from the traced sheet for all rows,
 so only the surfaces differ. Nothing was trained on these scrolls."""
-import sys; sys.path.insert(0, "/content/lift/benchmark")
+import sys
 from iron import *
-from quick import p1447, SB, CACHE
+from quick import p1447, SB
 import glob
 from concurrent.futures import ThreadPoolExecutor
 VOL["PHerc0846A"] = "20250728152254-9.362um-1.2m-113keV-masked.zarr"
@@ -12,8 +12,8 @@ WAYS = {"ct 1": dict(mark=0, passes=1), "ct 2": dict(mark=0, passes=2), "m7 1": 
 
 def main():
     out = sys.argv[1]; per = int(sys.argv[2]) if len(sys.argv) > 2 else 6; rng = np.random.default_rng(11); sets = []
-    for f in sorted(glob.glob("/content/p846/*.npz")): d = np.load(f); sets.append(("PHerc0846A", os.path.basename(f)[:-4], d["zyx"].astype(np.float64), -d["n"].astype(np.float64), d["ink"] > 0))
-    sets += [("PHerc0841", *b) for b in SB.points("/content/lift/cache")] + [("PHerc1447", *b) for b in p1447()]; vols = {s: volume(s) for s in {a[0] for a in sets}}; jobs = []
+    for f in sorted(glob.glob(CACHE + "/846a/*.npz")): d = np.load(f); sets.append(("PHerc0846A", os.path.basename(f)[:-4], d["zyx"].astype(np.float64), -d["n"].astype(np.float64), d["ink"] > 0))
+    sets += [("PHerc0841", *b) for b in SB.points(CACHE + "/0841")] + [("PHerc1447", *b) for b in p1447()]; vols = {s: volume(s) for s in {a[0] for a in sets}}; jobs = []
     for sc, seg, Pz, n, y in sets:
         left = np.ones(len(Pz), bool)
         for _ in range(per):

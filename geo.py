@@ -1,7 +1,7 @@
 """Shared geometry: one CT crop -> curved sampling surfaces (yupengtang's lift, MIT) and the parts we add around it."""
 import os, sys, io, json, time, math, urllib.request
 import numpy as np, torch, torch.nn.functional as F
-LIFT = os.environ.get("LIFT_DIR", "/content/lift"); sys.path.insert(0, LIFT)
+ROOT = os.path.dirname(os.path.abspath(__file__)); LIFT = os.environ.get("LIFT_DIR", ROOT + "/lift"); CACHE = os.environ.get("CACHE_DIR", ROOT + "/cache"); sys.path[:0] = [LIFT, LIFT + "/benchmark"]
 import ink3d_lift as L
 OPTS = dict(flip_w=True, mirror=False, rot180=True, step=4, tile=256, anch=0.03, weigh=True, smax=96, cg=30, fmad=True)   # the released settings
 HTTP = "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/"; S3 = "s3://vesuvius-challenge-open-data/"

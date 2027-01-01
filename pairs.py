@@ -7,7 +7,7 @@ from geo import *
 from s3ls import ls
 import tifffile
 from concurrent.futures import ThreadPoolExecutor
-TRAIN = {"PHerc0814": 1e9, "PHerc0009B": 1e9, "PHerc0343P": 1e9, "PHerc0800": 16198}; TAGS = ("argus-v3", "reader-v3", "reader-v4"); CACHE = "/content/cache/seg"
+TRAIN = {"PHerc0814": 1e9, "PHerc0009B": 1e9, "PHerc0343P": 1e9, "PHerc0800": 16198}; TAGS = ("argus-v3", "reader-v3", "reader-v4"); SEG = CACHE + "/seg"
 
 
 def segment(scroll, seg):
@@ -15,10 +15,10 @@ def segment(scroll, seg):
     for t in TAGS:
         k = [q for q in keys if t in q and vid in q and q.endswith(".tif")]
         if len(k) != 1: return None
-        maps.append(get(k[0], f"{CACHE}/{seg}/{t}.tif"))
+        maps.append(get(k[0], f"{SEG}/{seg}/{t}.tif"))
     md = [p for p in ls(f"{scroll}/segments/{seg}/mesh/")[1] if f"-on-{vid}-" in p and "-t2" not in p]
     if len(md) != 1: return None
-    g = np.stack([tifffile.imread(get(md[0] + f"{c}.tif", f"{CACHE}/{seg}/{c}.tif")).astype(np.float32) for c in "zyx"], -1); g[~(g[..., 0] > 0)] = np.nan
+    g = np.stack([tifffile.imread(get(md[0] + f"{c}.tif", f"{SEG}/{seg}/{c}.tif")).astype(np.float32) for c in "zyx"], -1); g[~(g[..., 0] > 0)] = np.nan
     d = float(np.nanmedian(np.linalg.norm(np.diff(g[::3], axis=1), axis=-1)))
     if d < 3: q = int(round(6 / max(d, .5))); g = g[::q, ::q]; d *= q                                       # very fine meshes: one vertex in q is enough
     im = []

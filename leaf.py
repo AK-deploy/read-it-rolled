@@ -2,11 +2,10 @@
 
 Takes the block of CT around a voxel, reads the ink in it cube by cube (every cube on its own), then flattens the block and saves
 every depth as a flat page, with the line it follows through the rolled slice. Open OUT/index.html and move the slider."""
-import argparse
+import argparse, contextlib, subprocess
 from iron import *
 from concurrent.futures import ThreadPoolExecutor
 SCROLLS = {**VOL, "PHerc0846A": "20250728152254-9.362um-1.2m-113keV-masked.zarr"}
-ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
 class Press(Iron):
@@ -47,7 +46,11 @@ def leaves(ct, ink, mark, seen, outward, press, step=3):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll"); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--size", type=int, default=512); ap.add_argument("--out", default="pages"); ap.add_argument("--passes", type=int, default=2); ap.add_argument("--fast", action="store_true"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
     VOL.update(SCROLLS); vol = volume(a.scroll); u = f"{ROOT}/lift/umbilicus/umb_{a.scroll}.json"; cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(u))["control_points"]), float); centre = lambda z: np.array([np.interp(z, cp[:, 0], cp[:, 1]), np.interp(z, cp[:, 0], cp[:, 2])])
-    st = [int(v) - a.size // 2 for v in (a.z, a.y, a.x)]; press, net, mark = Press(), load_reader(f"{LIFT}/weights/argus-v3.pth")[0].eval(), Mark(); ct, ink, mk, seen = read_block(vol, st, a.size, centre, press, net, mark, a.passes, not a.fast, lambda m: print(m, flush=True)); t1 = time.time()
+    st = [int(v) - a.size // 2 for v in (a.z, a.y, a.x)]; press, mark = Press(), Mark()
+    w = f"{LIFT}/weights/argus-v3.pth"
+    if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
+    with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
+    ct, ink, mk, seen = read_block(vol, st, a.size, centre, press, net, mark, a.passes, not a.fast, lambda m: print(m, flush=True)); t1 = time.time()
     d = np.array([0, *(np.array([a.y, a.x]) - centre(a.z))]); I, C, K, lines, ts = leaves(ct, ink, mk, seen, d / np.linalg.norm(d), press); np.savez_compressed(f"{a.out}/pages.npz", ink=I, ct=C, ok=K, lines=lines, depth=ts, slice=ct[a.size // 2], slice_ink=(ink[a.size // 2] * 255).byte().cpu().numpy(), start=st, scroll=a.scroll)
     print(f"LEAFDONE {len(I)} pages; ink {t1 - t0:.0f} s, pages {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
 

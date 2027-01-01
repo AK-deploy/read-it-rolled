@@ -1,12 +1,12 @@
 """quick.py OUT.npz tag=ckpt ...: paired test on two scrolls that no tuning here ever sees.
 PHerc0841: the 60,213 public points of villa PR #2877. PHerc1447: hand labels of windings w058 and w060 (YoussefMoNader).
 Crops are drawn once with a fixed seed; each is read alone; all readers see the same crops and the same surfaces."""
-import sys; sys.path.insert(0, "/content/lift/benchmark")
+import sys
 from geo import *
 import tifffile, surface_benchmark_0841 as SB
 from PIL import Image; Image.MAX_IMAGE_PIXELS = None
 from concurrent.futures import ThreadPoolExecutor
-OFF = [-12, -8, -4, -2, 0, 2, 4, 8, 12]; CACHE = "/content/cache"
+OFF = [-12, -8, -4, -2, 0, 2, 4, 8, 12]
 
 
 def normals(Pz):
@@ -26,7 +26,7 @@ def p1447():
 
 def main():
     out = sys.argv[1]; specs = [a.split("=", 1) for a in sys.argv[2:]]; geo = Geo(); rng = np.random.default_rng(7); per = int(os.environ.get("PER", 14))
-    sets = [("PHerc0841", "umb_PHerc0841", SB.points("/content/lift/cache")), ("PHerc1447", "umb_PHerc1447", p1447())]; jobs = []
+    sets = [("PHerc0841", "umb_PHerc0841", SB.points(CACHE + "/0841")), ("PHerc1447", "umb_PHerc1447", p1447())]; jobs = []
     for sc, um, B in sets:
         cp = np.array(sorted((c["z"], c["x"], c["y"]) for c in json.load(open(f"{LIFT}/umbilicus/{um}.json"))["control_points"])); vol = volume(sc)
         for seg, Pz, n, y in B:
