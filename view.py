@@ -1,6 +1,6 @@
 """view.py OUT_DIR [OTHER=LINK ...]: turns the pages leaf.py saved into one file, OUT_DIR/index.html, that opens without a server."""
 import sys, io, os, json, base64, numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 PAPER, DARK, GONE = np.array([236, 226, 204.]), np.array([24, 18, 15.]), (20, 19, 18)
 
 
@@ -17,6 +17,7 @@ def score(ink, ok):
 
 def paint(ink, ct, ok, r):
     """a page as it would look: dark ink on papyrus, with the fibres of the CT showing through"""
+    ink = np.asarray(Image.fromarray(ink).filter(ImageFilter.GaussianBlur(3)))      # 3 voxels, only for the eye: hides the 4-voxel steps between surfaces
     k, c = stretch(ink, *r[:2])[..., None], stretch(ct, *r[2:])[..., None]; im = (PAPER * (1 - k) + DARK * k) * (.82 + .18 * c); im[~ok] = GONE; return im.astype(np.uint8)
 
 
