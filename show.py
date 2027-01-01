@@ -36,6 +36,7 @@ def main():
             if (crop > 0).mean() < .05: continue
             z = st[0] + P / 2; d = np.array([0, st[1] + P / 2 - np.interp(z, cp[:, 0], cp[:, 1]), st[2] + P / 2 - np.interp(z, cp[:, 0], cp[:, 2])]); s = geo.sheets(crop, d / np.linalg.norm(d)); h = (w > 1e-3).nonzero()[:, 0]; pz = r[h].float().cuda(); nz = nn.reshape(-1, 3)[h].cuda()
             x = F.grid_sample(s["x"][None, None], (pz / (P / 2)).flip(-1)[None, None, None], align_corners=False)[0, 0, 0, 0]; ct[h] += x.cpu() * w[h]; cw[h] += w[h]; first = True
+            s = narrow(s, torch.cat([pz + e * nz for e in (-2, 0, 2)]))
             for t, net in nets:
                 p, o = read_sheets(geo, s, net); val = 0; wt = 0
                 for e in (-2, 0, 2): v, ins = at_points(s, [p, o], pz + e * nz); good = ins & (v[1] > .5); val = val + torch.where(good, v[0] / v[1].clamp_min(1e-3), 0.); wt = wt + good.float()

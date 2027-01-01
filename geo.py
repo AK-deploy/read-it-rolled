@@ -116,6 +116,14 @@ def at_points(g, maps, pts):
     return torch.stack([samp(m)[j - 1, r] * (1 - t) + samp(m)[j, r] * t for m in maps]), ins
 
 
+def narrow(g, pts):
+    """keep only the surfaces that at_points needs for these points; the values it returns do not change"""
+    T = g["H"].shape[-1]; q = torch.stack([pts @ g["u"], pts @ g["v"]], -1) / (T / 2); k = (q.abs() <= 1).all(-1); q, cw = q[k], (pts @ g["w"])[k]
+    if not len(q): return dict(g, H=g["H"][:2])
+    h = F.grid_sample(g["H"][None], q[None, None], mode="bilinear", padding_mode="border", align_corners=False)[0, :, 0]; S = len(h)
+    j = torch.searchsorted(h.T.contiguous(), cw[:, None].contiguous()).clamp(1, S - 1); return dict(g, H=g["H"][int(j.min()) - 1:int(j.max()) + 1])
+
+
 def auc(p, n):
     from scipy.stats import rankdata
     r = rankdata(np.concatenate([p, n]).astype(np.float64)); return float((r[:len(p)].sum() - len(p) * (len(p) + 1) / 2) / (len(p) * len(n)))

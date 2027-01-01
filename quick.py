@@ -41,6 +41,9 @@ def main():
         for k, ((seg, _, st, d, Pz, n, y), crop) in enumerate(zip(jobs, ex.map(lambda j: read_crop(j[1], j[2]), jobs))):
             g = geo.sheets(crop, d); dev = geo.dev; pz = torch.tensor(Pz - st - (P / 2 - 0.5), device=dev).float(); nn = torch.tensor(n.copy(), device=dev).float()
             if (nn @ g["w"]).median() < 0: nn = -nn                                     # offsets count outwards, from recto to verso
+            full = g; g = narrow(g, torch.cat([pz + o * nn for o in OFF]))
+            if k == 0:                                                                   # the shortcut must not change the numbers
+                a, b = (at_points(x, list(read_sheets(geo, x, nets[0][1])), pz) for x in (full, g)); i = a[1]; print("surfaces", len(full["H"]), "->", len(g["H"]), "largest change", float((a[0] - b[0])[:, i].abs().max()), bool((a[1] == b[1]).all()), flush=True)
             for t, net in nets:
                 p, ok = read_sheets(geo, g, net); f = []
                 for o in OFF:
