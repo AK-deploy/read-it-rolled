@@ -110,11 +110,27 @@ def at_depth(s, h, t):
     f = (t - s[0]) / (s[1] - s[0]); j = f.floor().clamp(0, len(s) - 2).long(); r = (f - j).clamp(0, 1)[:, None, None]; return h[j] * (1 - r) + h[j + 1] * r + ((t - s[0]).clamp_max(0) + (t - s[-1]).clamp_min(0))[:, None, None]
 
 
-def pages(out, scroll, slab, ct, ink, mk, seen, every=3, slides=4):
+def read_flat(press, net, ct, seen, h, rows, rot=True, step=128, half=8):
+    """ink on the flat depths `rows`: the reader gets the layers around each page, in overlapping 256 x 256 tiles (M, H, W)"""
+    T, (D, H, W) = press.tile, ct.shape; w1 = torch.exp(-.5 * ((torch.arange(T, device=ct.device) + .5 - T / 2) / (T / 5)) ** 2); win = w1[:, None] * w1; out = []; sg = -1 if press.flip_w else 1; corners = lambda n: sorted({*range(0, n - T + 1, step), n - T})
+    for d in rows:
+        hh = h[d]; gv, gu = torch.gradient(hh, spacing=8.); nl = torch.sqrt(1 + gu ** 2 + gv ** 2); stack = torch.stack([hh + sg * (k - half) * nl for k in range(2 * half + 1)]); lay = sample(ct, stack).float(); ok = (sample(seen, stack) > .5) & (lay > 0); a, b = torch.zeros(H, W, device=ct.device), torch.full((H, W), 1e-6, device=ct.device); at = [(i, j) for i in corners(H) for j in corners(W) if ok[:, i:i + T, j:j + T].float().mean() > .05]
+        for q in range(0, len(at), 12):
+            B = at[q:q + 12]; l, m = (torch.stack([v[:, i:i + T, j:j + T] for i, j in B]) for v in (lay, ok)); inp = L.fast_mad(l, m)[:, None]
+            with torch.autocast("cuda", dtype=torch.float16):
+                p = torch.sigmoid(logits(net, inp).float())
+                if rot: p = .5 * (p + torch.flip(torch.sigmoid(logits(net, torch.flip(inp, (3, 4))).float()), (1, 2)))
+            for (i, j), x in zip(B, p): a[i:i + T, j:j + T] += x * win; b[i:i + T, j:j + T] += win
+        out.append((a / b * (ok.float().mean(0) > .5) * 255).byte().cpu().numpy())
+    return np.stack(out)
+
+
+def pages(out, scroll, slab, ct, ink, mk, seen, every=3, slides=4, reader=None):
     with torch.no_grad():
         h = flatten(ct * seen, mk, slides); D, W = ct.shape[0], ct.shape[2]; t = torch.arange(6, D - 6, every); I, C, K, N = [], [], [], []; sn = seen.half()
         for d in t.tolist(): hh = h[d:d + 1]; ok = sample(sn, hh)[0] > .5; I.append(((sum(sample(ink, hh + e)[0] for e in range(-2, 3)) / 5 * ok) * 255).byte().cpu().numpy()); C.append((sum(sample(ct, hh + e)[0] for e in (-1, 0, 1)) / 3 * ok).byte().cpu().numpy()); K.append(ok.cpu().numpy()); N.append(hh[0, h.shape[1] // 2].cpu().numpy())
-    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=np.stack(I), ct=np.stack(C), ok=np.stack(K), lines=np.stack(N), depth=(t + .5 - D / 2).numpy(), slice=ct[:, c].byte().cpu().numpy(), slice_ink=(ink[:, c] * 255).byte().cpu().numpy(), at=slab.at, R=slab.R, heights=h[t].cpu().numpy(), scroll=scroll); return len(I)
+        again = read_flat(*reader, ct, sn, h, t.tolist()) if reader else np.zeros(0)
+    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=np.stack(I), again=again, ct=np.stack(C), ok=np.stack(K), lines=np.stack(N), depth=(t + .5 - D / 2).numpy(), slice=ct[:, c].byte().cpu().numpy(), slice_ink=(ink[:, c] * 255).byte().cpu().numpy(), at=slab.at, R=slab.R, heights=h[t].cpu().numpy(), scroll=scroll); return len(I)
 
 
 def main():
