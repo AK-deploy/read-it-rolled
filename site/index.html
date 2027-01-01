@@ -1,1 +1,21 @@
-<!doctype html><meta charset="utf-8"><title>Read It Rolled</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Read It Rolled</title>
+<meta name="description" content="Two sheets inside the closed scroll PHerc. 841, flattened by a program and compared with the hand label."><link rel="icon" href="data:,">
+<style>
+:root{--bg:#141312;--line:#ff5a36;--paper:#ece2cc;--dim:#a39a8c;--w:min(calc(100vw - 32px),calc((100dvh - 132px)/1.37))}
+*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--paper);font:500 17px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;min-height:100dvh;display:grid;place-content:center;grid-template-columns:var(--w);gap:12px}
+header,footer{display:flex;justify-content:space-between;align-items:center}h1{font-size:24px;font-weight:500}a{color:var(--paper)}
+#roll{display:block;width:100%;border:0;padding:0;background:none;cursor:pointer;position:relative}#roll img{width:100%;display:block;border-radius:2px}#roll:focus-visible,#w:focus-visible{outline:2px solid var(--line);outline-offset:3px}
+#p{position:relative;aspect-ratio:1;--x:100%}#p img{position:absolute;inset:0;width:100%;height:100%;border-radius:2px}#hand{clip-path:inset(0 0 0 var(--x))}
+#p i{position:absolute;top:0;bottom:0;left:var(--x);width:3px;margin-left:-1px;background:var(--line);pointer-events:none}#p i::after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:var(--line)}
+#w{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}#w:focus-visible+i{width:5px}
+nav{display:flex;gap:8px}nav button{font:inherit;color:var(--dim);background:none;border:1px solid #47413a;border-radius:20px;min-width:52px;height:32px;cursor:pointer}nav button[aria-current]{color:var(--bg);background:var(--line);border-color:var(--line)}nav button:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+</style>
+<header><h1>Inside PHerc. 841</h1><a href="https://github.com/AK-deploy/read-it-rolled">GitHub</a></header>
+<button id="roll" aria-label="Show the other sheet"><img id="r" alt="The closed roll seen from the edge, with one sheet marked in orange"></button>
+<div id="p"><img id="page" alt="The marked sheet, flattened by the program, with the ink it found"><img id="hand" alt="The same sheet, labelled by hand"><input id="w" type="range" min="0" max="100" value="62" aria-label="Compare with the hand label"><i></i></div>
+<footer><span>Ours</span><nav aria-label="Page"><button>29</button><button>52</button></nav><span>By hand</span></footer>
+<script>
+const $=i=>document.getElementById(i),P=["29","52"],B=[...document.querySelectorAll("nav button")];let i=0;B.forEach((b,j)=>b.onclick=()=>{i=j;show()});
+function show(){const n=P[i];$("r").src=`roll-${n}.webp`;$("page").src=`page-${n}.webp`;$("hand").src=`hand-${n}.webp`;B.forEach((b,j)=>j==i?b.setAttribute("aria-current","true"):b.removeAttribute("aria-current"))}
+const wipe=()=>$("p").style.setProperty("--x",$("w").value+"%");$("w").oninput=wipe;$("roll").onclick=()=>{i=1-i;show()};P.forEach(n=>["roll","page","hand"].forEach(k=>new Image().src=`${k}-${n}.webp`));show();wipe()
+</script></html>

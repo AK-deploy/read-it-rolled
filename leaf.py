@@ -162,7 +162,7 @@ def main():
     VOL.update(SCROLLS); vol = volume(a.scroll); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
-    press, mark = Press(), Mark(); press.mirror = os.environ.get("READ_MIRRORED", "0") == "0"; slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep).bend(volume(a.scroll, 1)); ct, mk, seen, ink = read_slab(vol, slab, mark, press, None if a.quick else net, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
+    press, mark = Press(), Mark(); press.mirror = True; slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep).bend(volume(a.scroll, 1)); ct, mk, seen, ink = read_slab(vol, slab, mark, press, None if a.quick else net, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
     if a.keep: np.savez(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy(), R=slab.R, B=slab.B, strip=slab.strip, **({"ink": (ink * 255).byte().cpu().numpy()} if ink is not None else {}))
     n = pages(a.out, a.scroll, slab, ct, mk, seen, ink, (press, net))
     print(f"LEAFDONE {n} pages; scan {t1 - t0:.0f} s, flatten and read {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
