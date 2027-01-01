@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Read It Rolled</title>
 <style>
-:root{--bg:#141312;--line:#ff5a36;--paper:#ece2cc;--dim:#8f877b;--w:min(calc(100vw - 96px),calc((100dvh - 104px)/1.27))}
+:root{--bg:#141312;--line:#ff5a36;--paper:#ece2cc;--dim:#8f877b;--w:min(calc(100vw - 96px),calc((100dvh - 104px)/var(--k,1.3)))}
 *{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--paper);font:500 17px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;min-height:100dvh;display:grid;place-content:center;grid-template-columns:var(--w) 44px;gap:12px 20px}
 header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}h1{font-size:24px;font-weight:500}#n{font-variant-numeric:tabular-nums;color:var(--dim)}
 #roll,#p{width:var(--w);display:block;border-radius:2px}#p{aspect-ratio:1;background:#1c1a18}
@@ -11,9 +11,9 @@ header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:b
 <div class="d"><canvas id="b" aria-hidden="true"></canvas><input id="s" type="range" min="0" aria-label="Depth"></div>
 <img id="p" alt="The sheet, flat">
 <script>
-const D=/*DATA*/null,$=i=>document.getElementById(i),c=$("roll"),x=c.getContext("2d"),im=new Image;let i=D.start;c.width=D.wide;c.height=D.deep;c.style.aspectRatio=D.wide+"/"+D.deep;
+const D=/*DATA*/null,$=i=>document.getElementById(i),c=$("roll"),x=c.getContext("2d"),im=new Image;let i=D.start;c.width=D.wide;c.height=D.deep;c.style.aspectRatio=D.wide+"/"+D.deep;document.documentElement.style.setProperty("--k",1+D.deep/D.wide);
 document.title=$("t").textContent=D.name;$("s").max=D.pages.length-1;
 function bars(){const b=$("b"),r=devicePixelRatio||1,w=b.width=b.clientWidth*r,h=b.height=b.clientHeight*r,g=b.getContext("2d"),m=Math.max(...D.score)||1,k=h/D.score.length;D.score.forEach((v,j)=>{g.fillStyle=j==i?"#ff5a36":"#756c60";g.fillRect(0,j*k,Math.max(3*r,v/m*w),Math.max(1,k-1.5*r))})}
-function draw(){x.drawImage(im,0,0);x.strokeStyle="#ff5a36";x.lineWidth=4;x.beginPath();D.lines[i].forEach((h,j)=>x[j?"lineTo":"moveTo"](j*8,h+D.deep/2));x.stroke();$("p").src=D.pages[i];$("n").textContent=(i+1)+" / "+D.pages.length;$("s").value=i;bars()}
+function draw(){x.drawImage(im,0,0);x.strokeStyle="#ff5a36";x.lineWidth=4;x.beginPath();D.lines[i].forEach((h,j)=>x[j?"lineTo":"moveTo"](D.x[j],h));x.stroke();$("p").src=D.pages[i];$("n").textContent=(i+1)+" / "+D.pages.length;$("s").value=i;bars()}
 const go=j=>{i=Math.max(0,Math.min(D.pages.length-1,j));draw()};$("s").oninput=e=>go(+e.target.value);addEventListener("wheel",e=>go(i+Math.sign(e.deltaY)));addEventListener("resize",bars);im.onload=()=>go(i);im.src=D.slice;
 </script></html>

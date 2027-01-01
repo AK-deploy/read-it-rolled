@@ -23,10 +23,15 @@ def paint(ink, ct, ok, r):
 def ranges(I, C, K): v, c = I[K][::11], C[K][::11]; return (*np.percentile(v, (40, 99.7)), *np.percentile(c, (1, 99.5)))
 
 
+def roll(d, px=1024):
+    """the edge-on picture of the roll, cut to the part the pages pass through, and the line of every page in its pixels"""
+    sl, N = d["slice"], d["lines"]; W = d["ink"].shape[2]; k = sl.shape[1] / W; r = min(int(np.ceil((np.abs(N).max() + 12) * k)), sl.shape[0] // 2); m = sl.shape[0] // 2; sl = sl[m - r:m + r]; im = Image.fromarray((stretch(sl, *np.percentile(sl[sl > 0], (1, 99.7))) * 255).astype(np.uint8)).resize((px, round(px * sl.shape[0] / sl.shape[1])), Image.LANCZOS); q = px / W; return im, (np.arange(N.shape[1]) * 8 + 4) * q, N * q + im.height / 2
+
+
 def main():
-    out = sys.argv[1]; d = np.load(out + "/pages.npz"); I, C, K = d["ink"], d["ct"], d["ok"]; keep = np.flatnonzero(K.mean((1, 2)) > .3); I, C, K, N = I[keep], C[keep], K[keep], d["lines"][keep]; r = ranges(I, C, K); S = score(I, K); px = int(sys.argv[3]) if len(sys.argv) > 3 else 768
-    pages = [jpg(np.asarray(Image.fromarray(paint(i, c, k, r)).resize((px, px), Image.LANCZOS))) for i, c, k in zip(I, C, K)]; sl = d["slice"]; n = str(d["scroll"])[5:].lstrip("0")
-    data = dict(pages=pages, slice=jpg((stretch(sl, *np.percentile(sl[sl > 0], (1, 99.7))) * 255).astype(np.uint8), 88), deep=sl.shape[0], wide=sl.shape[1], lines=[[round(float(v), 1) for v in l] for l in N], score=S.round(4).tolist(), start=int(S.argmax()), name=sys.argv[2] if len(sys.argv) > 2 else "PHerc. " + n)
+    out = sys.argv[1]; d = np.load(out + "/pages.npz"); I, C, K = d["ink"], d["ct"], d["ok"]; keep = np.flatnonzero(K.mean((1, 2)) > .3); I, C, K = I[keep], C[keep], K[keep]; r = ranges(I, C, K); S = score(I, K); px = int(sys.argv[3]) if len(sys.argv) > 3 else 768; im, xs, ys = roll(d); ys = ys[keep]
+    pages = [jpg(np.asarray(Image.fromarray(paint(i, c, k, r)).resize((px, px), Image.LANCZOS))) for i, c, k in zip(I, C, K)]
+    data = dict(pages=pages, slice=jpg(np.asarray(im), 88), deep=im.height, wide=im.width, x=[round(float(x), 1) for x in xs], lines=[[round(float(v), 1) for v in l] for l in ys], score=S.round(4).tolist(), start=int(S.argmax()), name=sys.argv[2] if len(sys.argv) > 2 else "PHerc. " + str(d["scroll"])[5:].lstrip("0"))
     h = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.html")).read().replace("/*DATA*/null", json.dumps(data, separators=(",", ":"))); open(out + "/index.html", "w").write(h); print(len(pages), "pages,", len(h) // 1000, "KB, most ink on page", data["start"] + 1)
 
 
