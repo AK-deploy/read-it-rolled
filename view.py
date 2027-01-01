@@ -1,4 +1,4 @@
-"""view.py OUT_DIR [TITLE]: turns the pages leaf.py saved into one file, OUT_DIR/index.html, that opens without a server."""
+"""view.py OUT_DIR [OTHER=LINK ...]: turns the pages leaf.py saved into one file, OUT_DIR/index.html, that opens without a server."""
 import sys, io, os, json, base64, numpy as np
 from PIL import Image
 PAPER, DARK, GONE = np.array([236, 226, 204.]), np.array([24, 18, 15.]), (20, 19, 18)
@@ -29,9 +29,9 @@ def roll(d, px=1024):
 
 
 def main():
-    out = sys.argv[1]; d = np.load(out + "/pages.npz"); I, C, K = d["ink"], d["ct"], d["ok"]; keep = np.flatnonzero(K.mean((1, 2)) > .3); I, C, K = I[keep], C[keep], K[keep]; r = ranges(I, C, K); S = score(I, K); px = int(sys.argv[3]) if len(sys.argv) > 3 else 768; im, xs, ys = roll(d); ys = ys[keep]
+    out = sys.argv[1]; d = np.load(out + "/pages.npz"); I, C, K = d["ink"], d["ct"], d["ok"]; keep = np.flatnonzero(K.mean((1, 2)) > .3); I, C, K = I[keep], C[keep], K[keep]; r = ranges(I, C, K); S = score(I, K); px = 768; im, xs, ys = roll(d); ys = ys[keep]
     pages = [jpg(np.asarray(Image.fromarray(paint(i, c, k, r)).resize((px, px), Image.LANCZOS))) for i, c, k in zip(I, C, K)]
-    data = dict(pages=pages, slice=jpg(np.asarray(im), 88), deep=im.height, wide=im.width, x=[round(float(x), 1) for x in xs], lines=[[round(float(v), 1) for v in l] for l in ys], score=S.round(4).tolist(), start=int(S.argmax()), name=sys.argv[2] if len(sys.argv) > 2 else "PHerc. " + str(d["scroll"])[5:].lstrip("0"))
+    data = dict(pages=pages, slice=jpg(np.asarray(im), 88), deep=im.height, wide=im.width, x=[round(float(x), 1) for x in xs], lines=[[round(float(v), 1) for v in l] for l in ys], score=S.round(4).tolist(), start=int(S.argmax()), name="PHerc. " + str(d["scroll"])[5:].lstrip("0"), links=[a.split("=", 1) for a in sys.argv[2:]])
     h = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.html")).read().replace("/*DATA*/null", json.dumps(data, separators=(",", ":"))); open(out + "/index.html", "w").write(h); print(len(pages), "pages,", len(h) // 1000, "KB, most ink on page", data["start"] + 1)
 
 
