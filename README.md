@@ -19,9 +19,9 @@ Needs an NVIDIA GPU with 16 GB. The scan, the networks (1.1 GB) and the centre l
 
 ## What was measured
 
-Two slabs of 1024 × 1024 × 192 voxels (about 9 × 9 × 1.7 mm), held against four sheets that people had traced and labelled by hand. The program never sees those sheets; they only pick which of its 60 pages to compare.
+Two slabs of 1024 × 1024 × 192 voxels (about 9 × 9 × 1.7 mm), held against four sheets that people had traced and labelled by hand. The program never loads those sheets; they only pick which of its 60 pages to compare.
 
-| Scroll | Traced sheet | Share of our page it crosses | Typical distance | Within 4 voxels | Ink against the label (AUC) |
+| Scroll | Traced sheet | Share of our page it crosses | Median distance | Within 4 voxels | Ink against the label (AUC) |
 |---|---|---|---|---|---|
 | PHerc. 1447 | w058 | 88% | 1.3 voxels | 93% | 0.88 |
 | PHerc. 1447 | w060 | 59% | 1.2 voxels | 87% | 0.92 |
@@ -36,7 +36,7 @@ One voxel is 8.64 µm in PHerc. 1447 and 9.37 µm in PHerc. 841. One slab took a
 
 - It gives letter shapes, not a text. Nobody who reads Greek papyri has looked at these pages.
 - On the weakest sheet, 27% of the area compared lies more than 4 voxels off, and there the page may show ink from a neighbouring sheet.
-- Only two scrolls were checked, at one point each, chosen because traced sheets exist there. The other 12 are untested.
+- Only two scrolls were checked, at one point each, chosen because traced sheets exist there. We also adjusted the method while checking it on these four sheets, so a new place may do worse. The other 12 scrolls are untested.
 - The four rows and both pictures come from runs that showed the ink reader mirrored letters. The tool now shows them the right way round. In a separate test on 70 cubes the ink was read slightly better that way (mean AUC 0.826 to 0.834, though the 95% range includes no change). The full pages have not been measured again. The pictures were flipped afterwards to read correctly.
 - The free GPU ran out on the last day, so the newest code and the Colab notebook have not been run from start to finish on a GPU. Since the last full run only the direction of the letters changed.
 

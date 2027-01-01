@@ -28,7 +28,7 @@ Input: a scroll's public CT volume, its public centre line, and one point inside
 | Centre lines | `lift/umbilicus/`, CC BY-NC 4.0, as shipped by yupengtang |
 | Labels used to check | YoussefMoNader (PHerc. 1447) and the Vesuvius Challenge open data (PHerc. 841) |
 
-New here: the slab that follows the papyrus, flattening all its sheets together, the slope correction, the way round of the letters, and the page viewer.
+Ours: the slab that follows the papyrus, flattening all its sheets together, the slope correction, the way round of the letters, and the page viewer.
 
 ## The check
 
