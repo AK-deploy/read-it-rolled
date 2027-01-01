@@ -28,8 +28,8 @@ class Slab:
         a = [torch.arange(l, h, device=dev) + .5 - n / 2 for l, h, n in zip(lo, hi, self.n)]; A, B, C = torch.meshgrid(*a, indexing="ij"); R = torch.tensor(self.R, device=dev).float(); return A[..., None] * R[0] + B[..., None] * R[1] + C[..., None] * R[2] + torch.tensor(self.at, device=dev).float()
 
     def cubes(self, step=128):
-        """corners of the cubes, every `step` voxels of the scan, that the slab passes through well inside"""
-        c = self.points((0, 0, 0), self.n, "cpu")[::16, ::16, ::16].reshape(-1, 3).numpy(); k = np.unique(np.floor(c / step).astype(int), axis=0); S = {tuple(q - np.array(o)) for q in k for o in np.ndindex(2, 2, 2)}; S = sorted(S); n = [((c >= np.array(s) * step + 32) & (c < np.array(s) * step + P - 32)).all(1).sum() for s in S]; return [tuple(int(v) * step for v in s) for s, m in zip(S, n) if m > .04 * (P / 16) ** 3]
+        """corners of one layer of cubes, centred on the slab and `step` voxels apart along the sheets"""
+        D, H, W = self.n; f = lambda n: np.arange(-((n - 1) // 2 // step), (n - 1) // 2 // step + 1) * step; return [tuple(int(round(v)) for v in self.at + a * self.R[1] + b * self.R[2] - P / 2) for a in f(H) for b in f(W)]
 
 
 def read_slab(vol, slab, centre, press, net, mark, passes, rot, log=print):
@@ -80,7 +80,7 @@ def press_flat(v, h):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll"); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=256); ap.add_argument("--out", default="pages"); ap.add_argument("--passes", type=int, default=2); ap.add_argument("--careful", action="store_true", help="read every sheet also upside down"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll"); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--passes", type=int, default=2); ap.add_argument("--careful", action="store_true", help="read every sheet also upside down"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
     VOL.update(SCROLLS); vol = volume(a.scroll); cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(f"{ROOT}/lift/umbilicus/umb_{a.scroll}.json"))["control_points"]), float); centre = lambda z: np.array([np.interp(z, cp[:, 0], cp[:, 1]), np.interp(z, cp[:, 0], cp[:, 2])]); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
