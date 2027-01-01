@@ -6,7 +6,7 @@ Pick a point inside a rolled scroll. Get the sheets around it as flat pages, wit
 
 ## Try it
 
-- **[Two pages from inside PHerc. 841](https://read-it-rolled.pages.dev)**, with a wipe to the hand label
+- **[Leaf through two closed scrolls](https://read-it-rolled.pages.dev)**, 60 pages each, with a wipe to the hand label on four of them
 - **[Open your own point on a free GPU](https://colab.research.google.com/github/AK-deploy/read-it-rolled/blob/main/Read_It_Rolled.ipynb)** (Colab, T4)
 
 ```bash
@@ -26,20 +26,19 @@ Two slabs of 1024 × 1024 × 192 voxels (about 9 × 9 × 1.7 mm), held against f
 | Scroll | Traced sheet | Share of our page it crosses | Median distance | Within 4 voxels | Ink against the label (AUC) |
 |---|---|---|---|---|---|
 | PHerc. 1447 | w058 | 88% | 1.3 voxels | 93% | 0.88 |
-| PHerc. 1447 | w060 | 59% | 1.2 voxels | 87% | 0.92 |
-| PHerc. 841 | …896 | 32% | 2.0 voxels | 73% | 0.80 |
-| PHerc. 841 | …405 | 27% | 1.7 voxels | 79% | 0.92 |
+| PHerc. 1447 | w060 | 59% | 1.2 voxels | 87% | 0.91 |
+| PHerc. 841 | …896 | 32% | 2.0 voxels | 71% | 0.81 |
+| PHerc. 841 | …405 | 27% | 2.9 voxels | 57% | 0.93 |
 
-One voxel is 8.64 µm in PHerc. 1447 and 9.37 µm in PHerc. 841. One slab took about 5½ minutes on a free Colab T4. To repeat a row: `python check_page.py pages w058`. [A second picture](docs/PHerc0841-405.png) shows sheet …405.
+One voxel is 8.64 µm in PHerc. 1447 and 9.37 µm in PHerc. 841. One slab took 5 to 6 minutes on a free Colab T4, after the downloads. To repeat a row: `python check_page.py pages w058`. More pictures: [w058](docs/PHerc1447-w058.png), [the weakest sheet, …405](docs/PHerc0841-405.png).
 
 [METHOD.md](METHOD.md) has the steps, what each part was worth, what is borrowed and from whom, and an idea that failed.
 
 ## What it cannot do
 
 - It gives letter shapes, not a text. Nobody who reads Greek papyri has looked at these pages.
-- On the weakest sheet, 27% of the area compared lies more than 4 voxels off, and there the page may show ink from a neighbouring sheet.
+- On the weakest sheet, 43% of the area compared lies more than 4 voxels off, and there the page may show ink from a neighbouring sheet. An earlier run that differed only in reading mirrored letters had 21% there, so a small change can move a page.
 - Only two scrolls were checked, at one point each, chosen because traced sheets exist there. We also adjusted the method while checking it on these four sheets, so a new place may do worse. The other 12 scrolls are untested.
-- The four rows and both pictures come from runs that showed the ink reader mirrored letters. The tool now shows them the right way round. In a separate test on 70 cubes the ink was read slightly better that way (mean AUC 0.826 to 0.834, though the 95% range includes no change). The full pages have not been measured again. The pictures were flipped afterwards to read correctly.
-- The free GPU ran out on the last day, so the newest code and the Colab notebook have not been run from start to finish on a GPU. Since the last full run only the direction of the letters changed.
+- The notebook's commands were run on a fresh Colab T4. The notebook itself has not been clicked through.
 
 Made by Asish Kumar and Akash Kumar with an AI assistant (Claude) writing code and text. Code: [MIT](LICENSE); `lift/` and `crushed/` carry their own licences.

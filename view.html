@@ -1,19 +1,24 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Read It Rolled</title>
+<meta name="description" content="Leaf through the sheets inside a closed Herculaneum scroll."><link rel="icon" href="data:,">
 <style>
-:root{--bg:#141312;--line:#ff5a36;--paper:#ece2cc;--dim:#8f877b;--w:min(calc(100vw - 96px),calc((100dvh - 104px)/var(--k,1.3)))}
-*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--paper);font:500 17px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;min-height:100dvh;display:grid;place-content:center;grid-template-columns:var(--w) 44px;gap:12px 20px}
-header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}h1{font-size:24px;font-weight:500}nav{display:flex;gap:18px;margin:0 auto 0 28px}nav a{color:var(--dim);text-decoration:none}nav a:hover,nav a:focus-visible{color:var(--paper)}#n{font-variant-numeric:tabular-nums;color:var(--dim)}
-#roll,#p{width:var(--w);display:block;border-radius:2px}#p{aspect-ratio:1;background:#1c1a18}
+:root{--bg:#141312;--line:#ff5a36;--paper:#ece2cc;--dim:#a39a8c;--w:min(calc(100vw - 88px),calc((100dvh - 104px)/var(--k,1.3)))}
+*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--paper);font:500 17px/1.2 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;min-height:100dvh;display:grid;place-content:center;grid-template-columns:var(--w) 44px;gap:12px 16px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:18px;flex-wrap:wrap}h1{font-size:24px;font-weight:500}nav{display:flex;gap:18px}a{color:var(--dim);text-decoration:none}a:hover,a:focus-visible{color:var(--paper)}#n{font-variant-numeric:tabular-nums;color:var(--dim);margin-left:auto;min-width:62px;text-align:right}
+#j{font:inherit;color:var(--paper);background:none;border:1px solid #5a5248;border-radius:20px;height:32px;padding:0 14px;cursor:pointer}#j:hover{border-color:var(--paper)}#j[aria-pressed=true]{background:var(--line);border-color:var(--line);color:var(--bg)}#j:focus-visible{outline:2px solid var(--paper);outline-offset:2px}
+#roll,#f{width:var(--w);display:block;border-radius:2px}#f{position:relative;aspect-ratio:1;background:#1c1a18;overflow:hidden;--x:100%}#f img{position:absolute;inset:0;width:100%;height:100%}#h{clip-path:inset(0 0 0 var(--x))}
+#f:not(.on) :is(#h,#w,i,b){display:none}#f i{position:absolute;top:0;bottom:0;left:var(--x);width:3px;margin-left:-1px;background:var(--line);pointer-events:none}#f i::after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px;border-radius:50%;background:var(--line)}#w{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}#w:focus-visible+i{width:6px}
+#f b{position:absolute;bottom:10px;font-weight:500;padding:3px 10px;border-radius:20px;background:#141312d9;pointer-events:none}#f b:first-of-type{left:10px}#f b:last-of-type{right:10px}
 .d{grid-row:2/4;grid-column:2;position:relative}.d canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}.d input{position:absolute;inset:0;width:100%;height:100%;opacity:0;writing-mode:vertical-lr;cursor:ns-resize}.d:focus-within{outline:2px solid var(--line);outline-offset:6px;border-radius:2px}
 </style>
-<header><h1 id="t"></h1><nav id="l"></nav><span id="n"></span></header>
+<header><h1 id="t"></h1><nav id="l"></nav><button id="j" aria-pressed="false" hidden>By hand</button><span id="n"></span></header>
 <canvas id="roll" role="img" aria-label="The rolled sheets seen from the edge, with the sheet being read"></canvas>
 <div class="d"><canvas id="b" aria-hidden="true"></canvas><input id="s" type="range" min="0" aria-label="Depth"></div>
-<img id="p" alt="The sheet, flat">
+<div id="f"><img id="p" alt="The sheet, flat, with the ink the program found"><img id="h" alt="The same sheet, labelled by hand"><input id="w" type="range" min="0" max="100" value="55" aria-label="Compare with the hand label"><i></i><b>Ours</b><b>By hand</b></div>
 <script>
-const D=/*DATA*/null,$=i=>document.getElementById(i),c=$("roll"),x=c.getContext("2d"),im=new Image;let i=D.start;c.width=D.wide;c.height=D.deep;c.style.aspectRatio=D.wide+"/"+D.deep;document.documentElement.style.setProperty("--k",1+D.deep/D.wide);
-document.title=$("t").textContent=D.name;$("s").max=D.pages.length-1;(D.links||[]).forEach(([t,u])=>{const a=document.createElement("a");a.href=u;a.textContent=t;$("l").append(a)});
-function bars(){const b=$("b"),r=devicePixelRatio||1,w=b.width=b.clientWidth*r,h=b.height=b.clientHeight*r,g=b.getContext("2d"),m=Math.max(...D.score)||1,k=h/D.score.length;D.score.forEach((v,j)=>{g.fillStyle=j==i?"#ff5a36":"#756c60";g.fillRect(0,j*k,Math.max(3*r,v/m*w),Math.max(1,k-1.5*r))})}
-function draw(){x.drawImage(im,0,0);x.strokeStyle="#ff5a36";x.lineWidth=4;x.beginPath();D.lines[i].forEach((h,j)=>x[j?"lineTo":"moveTo"](D.x[j],h));x.stroke();$("p").src=D.pages[i];$("n").textContent=(i+1)+" / "+D.pages.length;$("s").value=i;bars()}
-const go=j=>{i=Math.max(0,Math.min(D.pages.length-1,j));draw()};$("s").oninput=e=>go(+e.target.value);addEventListener("wheel",e=>go(i+Math.sign(e.deltaY)));addEventListener("resize",bars);im.onload=()=>go(i);im.src=D.slice;
+const D=/*DATA*/null,$=i=>document.getElementById(i),c=$("roll"),x=c.getContext("2d"),im=new Image,H=D.hand||{},L=D.jump||[];let i=D.start;c.width=D.wide;c.height=D.deep;c.style.aspectRatio=D.wide+"/"+D.deep;document.documentElement.style.setProperty("--k",1+D.deep/D.wide);
+document.title=D.name+" · Read It Rolled";$("t").textContent=D.name;$("s").max=D.pages.length-1;$("j").hidden=!L.length;(D.links||[]).forEach(([t,u])=>{const a=document.createElement("a");a.href=u;a.textContent=t;$("l").append(a)});
+function bars(){const b=$("b"),r=devicePixelRatio||1,w=b.width=b.clientWidth*r,h=b.height=b.clientHeight*r,g=b.getContext("2d"),m=Math.max(...D.score)||1,k=h/D.score.length;D.score.forEach((v,j)=>{g.fillStyle=j==i?"#ff5a36":j in H?"#ece2cc":"#756c60";g.fillRect(0,j*k,Math.max(3*r,v/m*w),Math.max(1,k-1.5*r))})}
+function draw(){x.drawImage(im,0,0);x.strokeStyle="#ff5a36";x.lineWidth=4;x.beginPath();D.lines[i].forEach((h,j)=>x[j?"lineTo":"moveTo"](D.x[j],h));x.stroke();$("p").src=D.pages[i];$("n").textContent=(i+1)+" / "+D.pages.length;$("s").value=i;const o=i in H;$("f").classList.toggle("on",o);$("j").setAttribute("aria-pressed",o);if(o)$("h").src=H[i];bars();for(const j of[i+1,i-1,i+2,i-2])if(D.pages[j])new Image().src=D.pages[j]}
+const go=j=>{i=Math.max(0,Math.min(D.pages.length-1,j));draw()},wipe=()=>$("f").style.setProperty("--x",$("w").value+"%");let q=0;
+$("s").oninput=e=>go(+e.target.value);$("w").oninput=wipe;$("j").onclick=()=>go(L[(L.indexOf(i)+1)%L.length]);addEventListener("wheel",e=>{q+=e.deltaY;if(Math.abs(q)>=40){go(i+Math.sign(q));q=0}});addEventListener("resize",bars);im.onload=()=>go(i);im.src=D.slice;wipe()
 </script></html>
