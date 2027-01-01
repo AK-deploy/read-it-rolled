@@ -1,27 +1,39 @@
 # How it works
 
-## Reading one cube
+## From a closed roll to pages
 
-Input: one 256³ cube of CT (2.2 to 2.4 mm a side) and the direction from the scroll's centre line to the cube. Nothing else.
+Input: a scroll's public CT volume, its public centre line, and one point inside it.
 
-1. The layers of papyrus give every spot a local direction (structure tensor).
-2. Up to 49 curved surfaces, 4 voxels apart, are bent to follow those directions. None of them was traced by anybody.
-3. Around each surface, 17 CT layers go to a 2D ink reader, once upright and once turned by 180°.
-4. The answers are written back to the voxels between the surfaces.
-5. Overlapping cubes are averaged with a Gaussian window.
+1. **Take a slab.** 1024 × 1024 voxels along the sheets and 192 through them (about 9 × 9 × 1.7 mm), bent around the scroll's centre line, so that a round roll already starts nearly flat. 49 overlapping cubes of 256³ cover it.
+2. **Find the layers.** In every cube, the m7 network of ScrollPrize/villa marks papyrus surfaces. Gradients of the CT and of that mark give each spot a direction.
+3. **Read the ink in each cube.** Surfaces are bent to follow those directions, and around each one 17 CT layers go to the ink reader argus-v3. The answers go back to the cube's voxels. No cube sees another one.
+4. **Flatten the whole slab at once.** Three steps, each starting from the last one's result:
+   - follow the local directions;
+   - press the slab, measure the directions again, this time over a wide flat window, and correct;
+   - cut the pressed slab into columns (32, then 16 voxels wide), slide every column up and down against its neighbours until their layers line up, and correct. Four rounds.
 
-Steps 1 to 5 are [yupengtang/vesuvius-3d-ink](https://github.com/yupengtang/vesuvius-3d-ink). What is new here is the reader in step 3.
+   Each step is one least-squares problem for the height of every depth, and depths are kept from crossing.
+5. **Turn the pages.** Every third depth becomes a flat picture of ink and papyrus.
 
-## Teaching the reader
+The last part of step 4 is what makes wide pages work. Local directions alone drift: a small error in tilt adds up over a thousand voxels until the page slides onto the next sheet. Matching columns measures the shift itself, so the error does not add up in the same way. Seismic maps of rock layers are flattened with the same idea.
 
-Public readers learned from sheets that were traced with care. Here they are handed a surface that a program guessed: tilted, a few voxels off, sometimes sliding onto the next sheet. So we teach the reader on exactly those surfaces.
+## What is borrowed
 
-- **Question.** The 17 layers on a surface that step 2 guessed inside a random cube.
-- **Answer.** What three public readers (argus-v3, reader-v3, reader-v4) say on average about the same spot on the traced sheet. Their maps are in the open data. Each map is stretched first so that its blank papyrus is 0 and its clear ink is 1. Where the three disagree, the spot counts less.
-- **Depth.** The answer fades from full at 4 voxels off the traced sheet to zero at 8, so that ink belongs to one sheet.
-- **Which side.** Each traced sheet can face either way. The program reads it both ways with argus-v3, keeps the side that matches the published map, and drops the segment when the match is weak.
-- **Start.** argus-v3. A light pull keeps the weights near it.
+| Part | From |
+|---|---|
+| Reading ink on guessed surfaces inside one cube (step 3) | [yupengtang/vesuvius-3d-ink](https://github.com/yupengtang/vesuvius-3d-ink), MIT |
+| m7 surface directions for crushed papyrus | [xThreeh/crushed-ink](https://github.com/xThreeh/crushed-ink), MIT; the m7 network is from [ScrollPrize/villa](https://github.com/ScrollPrize/villa) |
+| Pressing a cube and measuring its directions a second time | [ameyatanikella/vesuvius-3d-ink](https://github.com/ameyatanikella/vesuvius-3d-ink) and phantom755/papyrus-ink-3d did it first |
+| The ink reader | [argus-v3](https://huggingface.co/ruiconte/argus-v3) by ruiconte, MIT, built on reader-v3 by Domenico Russo |
+| Centre lines | `lift/umbilicus/`, CC BY-NC 4.0, as shipped by yupengtang |
+| Labels used to check | YoussefMoNader (PHerc. 1447) and the Vesuvius Challenge open data (PHerc. 841) |
 
-`pairs.py` makes the questions and answers, `tune.py` teaches, `quick.py` tests, `show.py` draws.
+New here: the bent slab, flattening a whole slab of sheets together, sliding columns, and the page viewer.
 
-No letter, label or transcription made by hand was used for teaching. The three teachers did learn from hand labels; their cards list them.
+## The check
+
+`check_page.py` loads a sheet that people traced and labelled by hand, after the pages are finished. It finds the page that lies closest to that sheet, measures the distance between the two, and scores the page's ink against the label. The traced sheet chooses which page to score and nothing else.
+
+## A try that failed
+
+We also taught the reader on the crooked surfaces that step 3 guesses (`lab/pairs.py`, `lab/tune.py`; 683 cubes of four other scrolls, listed in `lab/training_regions.json`). On 50 test cubes of PHerc. 841 and 1447 it read worse than argus-v3: mean AUC 0.827 against 0.845, 95% range of the change −0.035 to −0.003. It is not used.
