@@ -1,7 +1,7 @@
-"""leaf.py SCROLL Z Y X [--wide 1024] [--deep 256] [--out pages]: leaf through a rolled scroll without tracing it.
+"""leaf.py SCROLL Z Y X [--wide 1024] [--deep 192] [--out pages]: leaf through a rolled scroll without tracing it.
 
-Takes a slab of CT around a voxel, WIDE x WIDE along the sheets and DEEP through them. The ink in it is read cube by cube (every cube on
-its own). Then the whole slab is flattened and every depth is saved as a flat page, with the line it follows through the rolled slice."""
+Takes a slab of CT around a voxel, WIDE x WIDE along the sheets and DEEP through them, bent around the scroll's axis. Flattens every
+sheet in it at once, reads the ink on every depth, and saves each depth as a flat page with the line it follows through the roll."""
 import argparse, contextlib, subprocess
 from iron import *
 from concurrent.futures import ThreadPoolExecutor
@@ -19,33 +19,40 @@ class Press(Iron):
 
 
 class Slab:
-    """a box of the scan turned so that its thin side runs across the sheets: axes w (through the sheets, outwards), v (down the page), u (along the line)"""
-    def __init__(self, at, out, wide, deep):
-        self.at = np.array(at, float); w = np.array([0, *out]) / np.linalg.norm(out); v = np.array([-1., 0, 0]); u = -np.cross(w, -v); self.R = np.stack([w, v, u / np.linalg.norm(u)]); self.n = (deep, wide, wide)
+    """a curved box of the scan, bent around the scroll's axis: w outwards through the sheets, v down the page, u along the line"""
+    def __init__(self, scroll, at, wide, deep):
+        cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(f"{ROOT}/lift/umbilicus/umb_{scroll}.json"))["control_points"]), float); self.cp = cp; self.at = np.array(at, float); o = self.at[1:] - self.centre(at[0]); self.r = float(np.linalg.norm(o)); self.a0 = math.atan2(o[0], o[1]); self.n = (deep, wide, wide)
+        w = np.array([0, *o]) / self.r; v = np.array([-1., 0, 0]); self.turn = 1. if (-np.cross(w, -v))[1:] @ np.array([math.cos(self.a0), -math.sin(self.a0)]) > 0 else -1.
+
+    def centre(self, z): return np.stack([np.interp(z, self.cp[:, 0], self.cp[:, k]) for k in (1, 2)], -1)
 
     def points(self, lo, hi, dev="cuda"):
         """voxel positions (zyx) of the slab's samples lo:hi"""
-        a = [torch.arange(l, h, device=dev) + .5 - n / 2 for l, h, n in zip(lo, hi, self.n)]; A, B, C = torch.meshgrid(*a, indexing="ij"); R = torch.tensor(self.R, device=dev).float(); return A[..., None] * R[0] + B[..., None] * R[1] + C[..., None] * R[2] + torch.tensor(self.at, device=dev).float()
+        w, v, u = (np.arange(l, h) + .5 - n / 2 for l, h, n in zip(lo, hi, self.n)); z = self.at[0] - v; c = torch.tensor(self.centre(z), device=dev).float(); t = torch.tensor(self.a0 + self.turn * u / self.r, device=dev).float(); r = torch.tensor(self.r + w, device=dev).float()[:, None, None]; Z = torch.tensor(z, device=dev).float()[None, :, None].expand(len(w), -1, len(u)); return torch.stack([Z, c[None, :, None, 0] + r * torch.sin(t)[None, None], c[None, :, None, 1] + r * torch.cos(t)[None, None]], -1)
+
+    def place(self, p):
+        """the other way: where the voxels p (N,3 zyx) lie in the slab, as (w, v, u) from its middle"""
+        d = p[:, 1:] - self.centre(p[:, 0]); t = (np.arctan2(d[:, 0], d[:, 1]) - self.a0 + np.pi) % (2 * np.pi) - np.pi; return np.stack([np.linalg.norm(d, axis=1) - self.r, self.at[0] - p[:, 0], self.turn * t * self.r], 1)
 
     def cubes(self, step=128):
-        """corners of one layer of cubes, centred on the slab and `step` voxels apart along the sheets"""
-        D, H, W = self.n; f = lambda n: np.arange(-((n - 1) // 2 // step), (n - 1) // 2 // step + 1) * step; return [tuple(int(round(v)) for v in self.at + a * self.R[1] + b * self.R[2] - P / 2) for a in f(H) for b in f(W)]
+        """corners of one layer of cubes along the slab's middle, `step` voxels apart"""
+        D, H, W = self.n; f = lambda n: [int(round(v)) for v in np.linspace(P / 2 - 32, n - P / 2 + 32, max(round((n - P + 64) / step) + 1, 1))] if n > P else [n // 2]; return [tuple(int(round(v)) for v in self.points((D // 2, i, j), (D // 2 + 1, i + 1, j + 1), "cpu")[0, 0, 0].numpy() - P / 2) for i in f(H) for j in f(W)]
 
 
-def read_slab(vol, slab, centre, press, net, mark, passes, rot, log=print):
-    """CT, ink, sheet mark and validity in the slab's frame; cubes are read alone and averaged with a Gaussian window"""
-    D, H, W = slab.n; z = lambda t=torch.float16: torch.zeros(slab.n, dtype=t, device="cuda"); ink, ws, mk, ct = z(torch.float32), z(torch.float32), z(torch.float32), z(torch.float32); mw = z(torch.float32); todo = slab.cubes(); t0 = time.time(); n = 0
-    R = torch.tensor(slab.R).float().cuda(); at = torch.tensor(slab.at).float().cuda(); half = torch.tensor(slab.n).float().cuda() / 2
-    with ThreadPoolExecutor(6) as ex:
+def read_slab(vol, slab, mark, press=None, net=None, passes=2, rot=True, log=print):
+    """CT, sheet mark and validity in the slab's frame, cubes averaged with a Gaussian window. With a reader, also the ink, every cube read alone."""
+    z = lambda: torch.zeros(slab.n, device="cuda"); ct, mk, mw = z(), z(), z(); ink, ws = (z(), z()) if net else (None, None); todo = slab.cubes(); t0 = time.time(); e8 = np.stack(np.meshgrid(*[np.linspace(0, P, 9)] * 3, indexing="ij"), -1).reshape(-1, 3)
+    with ThreadPoolExecutor(8) as ex:
         for k, (st, crop) in enumerate(zip(todo, ex.map(lambda o: read_crop(vol, np.array(o)), todo))):
             if (crop > 0).mean() < .05: continue
-            d = np.array([0, *(np.array(st[1:]) + P / 2 - centre(st[0] + P / 2))]); m = F.interpolate(mark(crop)[None, None], scale_factor=2, mode="trilinear")[0, 0]; g = press.sheets(crop, d / np.linalg.norm(d), mark=m, passes=passes); p, ok = read_sheets(press, g, net, rot); v, w = press.voxels(g, p, ok); n += 1
-            o = torch.tensor([[a, b, c] for a in (0, P) for b in (0, P) for c in (0, P)], device="cuda").float() + torch.tensor(st, device="cuda").float(); q = (o - at) @ R.T + half; lo = q.amin(0).floor().clamp_min(0).int().tolist(); hi = [min(int(b) + 1, c) for b, c in zip(q.amax(0).ceil().tolist(), slab.n)]      # the part of the slab this cube can touch
+            q = slab.place(e8 + np.array(st)) + np.array(slab.n) / 2; lo = np.maximum(np.floor(q.min(0)) - 2, 0).astype(int).tolist(); hi = np.minimum(np.ceil(q.max(0)) + 2, slab.n).astype(int).tolist()
             if any(b <= a for a, b in zip(lo, hi)): continue
-            e = slab.points(lo, hi) - torch.tensor(st, device="cuda").float() - (P / 2 - .5); ins = (e.abs() < P / 2 - .5).all(-1); win = torch.exp(-.5 * (e / 48) ** 2).prod(-1).clamp_min(1e-3) * ins; s = F.grid_sample(torch.stack([v, w, m, g["x"]])[None], (e / (P / 2)).flip(-1)[None], mode="bilinear", align_corners=False)[0]; a = tuple(slice(i, j) for i, j in zip(lo, hi))
-            ink[a] += s[0] * win; ws[a] += s[1] * win; mk[a] += s[2] * win; ct[a] += s[3] * win; mw[a] += win
-            if n % 10 == 0: log(f"{k + 1} of {len(todo)} cubes, {time.time() - t0:.0f} s")
-    log(f"{n} cubes, {time.time() - t0:.0f} s"); mw.clamp_min_(1e-4); ok = ws > 1e-3; return ct.div_(mw).half(), ink.div_(ws.clamp_min_(1e-4)).half(), mk.div_(mw).half(), ok
+            x = torch.as_tensor(crop, device="cuda").float(); m = F.interpolate(mark(crop)[None, None], scale_factor=2, mode="trilinear")[0, 0]; f = [x, m]
+            if net: d = np.array([0, *(np.array(st[1:]) + P / 2 - slab.centre(st[0] + P / 2))]); g = press.sheets(crop, d / np.linalg.norm(d), mark=m, passes=passes); f += [*press.voxels(g, *read_sheets(press, g, net, rot))]
+            e = slab.points(lo, hi) - torch.tensor(st, device="cuda").float() - (P / 2 - .5); win = torch.exp(-.5 * (e / 48) ** 2).prod(-1).clamp_min(1e-3) * (e.abs() < P / 2 - .5).all(-1); s = F.grid_sample(torch.stack(f)[None], (e / (P / 2)).flip(-1)[None], mode="bilinear", align_corners=False)[0]; a = tuple(slice(i, j) for i, j in zip(lo, hi)); ct[a] += s[0] * win; mk[a] += s[1] * win; mw[a] += win
+            if net: ink[a] += s[2] * win; ws[a] += s[3] * win
+            if k % 10 == 9: log(f"{k + 1} of {len(todo)} cubes, {time.time() - t0:.0f} s")
+    ok = mw > 1e-3; mw.clamp_min_(1e-4); ct = ct.div_(mw).half(); return ct, mk.div_(mw).half(), ok & (ct > 0), ink.div_(ws.clamp_min_(1e-4)).half() if net else None
 
 
 def solve(f, n, outer=10, cg=60, lam=.05, grid=8, step=4):
@@ -125,23 +132,25 @@ def read_flat(press, net, ct, seen, h, rows, rot=True, step=128, half=8):
     return np.stack(out)
 
 
-def pages(out, scroll, slab, ct, ink, mk, seen, every=3, slides=4, reader=None):
+def pages(out, scroll, slab, ct, mk, seen, reader, ink=None, every=3, slides=4, rot=True):
     with torch.no_grad():
-        h = flatten(ct * seen, mk, slides); D, W = ct.shape[0], ct.shape[2]; t = torch.arange(6, D - 6, every); I, C, K, N = [], [], [], []; sn = seen.half()
-        for d in t.tolist(): hh = h[d:d + 1]; ok = sample(sn, hh)[0] > .5; I.append(((sum(sample(ink, hh + e)[0] for e in range(-2, 3)) / 5 * ok) * 255).byte().cpu().numpy()); C.append((sum(sample(ct, hh + e)[0] for e in (-1, 0, 1)) / 3 * ok).byte().cpu().numpy()); K.append(ok.cpu().numpy()); N.append(hh[0, h.shape[1] // 2].cpu().numpy())
-        again = read_flat(*reader, ct, sn, h, t.tolist()) if reader else np.zeros(0)
-    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=np.stack(I), again=again, ct=np.stack(C), ok=np.stack(K), lines=np.stack(N), depth=(t + .5 - D / 2).numpy(), slice=ct[:, c].byte().cpu().numpy(), slice_ink=(ink[:, c] * 255).byte().cpu().numpy(), at=slab.at, R=slab.R, heights=h[t].cpu().numpy(), scroll=scroll); return len(I)
+        h = flatten(ct * seen, mk, slides); torch.cuda.empty_cache(); D, W = ct.shape[0], ct.shape[2]; t = torch.arange(6, D - 6, every); C, K, N, V = [], [], [], []; sn = seen.half()
+        for d in t.tolist():
+            hh = h[d:d + 1]; ok = sample(sn, hh)[0] > .5; C.append((sum(sample(ct, hh + e)[0] for e in (-1, 0, 1)) / 3 * ok).byte().cpu().numpy()); K.append(ok.cpu().numpy()); N.append(hh[0, h.shape[1] // 2].cpu().numpy())
+            if ink is not None: V.append(((sum(sample(ink, hh + e)[0] for e in range(-2, 3)) / 5 * ok) * 255).byte().cpu().numpy())
+        I = read_flat(*reader, ct, sn, h, t.tolist(), rot)
+    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=I, ct=np.stack(C), ok=np.stack(K), lines=np.stack(N), depth=(t + .5 - D / 2).numpy(), slice=ct[:, c].byte().cpu().numpy(), at=slab.at.astype(int), heights=h[t].cpu().numpy(), scroll=scroll, **({"cubes": np.stack(V)} if V else {})); return len(I)
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll"); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--passes", type=int, default=2); ap.add_argument("--careful", action="store_true", help="read every sheet also upside down"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
-    VOL.update(SCROLLS); vol = volume(a.scroll); cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(f"{ROOT}/lift/umbilicus/umb_{a.scroll}.json"))["control_points"]), float); centre = lambda z: np.array([np.interp(z, cp[:, 0], cp[:, 1]), np.interp(z, cp[:, 0], cp[:, 2])]); w = f"{LIFT}/weights/argus-v3.pth"
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll", choices=sorted(SCROLLS)); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--cubes", action="store_true", help="also read the ink inside every small cube alone, before anything is flattened (slow)"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
+    VOL.update(SCROLLS); vol = volume(a.scroll); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
-    press, mark = Press(), Mark(); slab = Slab((a.z, a.y, a.x), np.array([a.y, a.x]) - centre(a.z), a.wide, a.deep); ct, ink, mk, seen = read_slab(vol, slab, centre, press, net, mark, a.passes, a.careful, lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
-    if a.keep: np.savez_compressed(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), ink=(ink * 255).byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy())
-    n = pages(a.out, a.scroll, slab, ct, ink, mk, seen)
-    print(f"LEAFDONE {n} pages; ink {t1 - t0:.0f} s, pages {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
+    press, mark = Press(), Mark(); slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep); ct, mk, seen, ink = read_slab(vol, slab, mark, press, net if a.cubes else None, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
+    if a.keep: np.savez(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy(), **({"ink": (ink * 255).byte().cpu().numpy()} if a.cubes else {}))
+    n = pages(a.out, a.scroll, slab, ct, mk, seen, (press, net), ink)
+    print(f"LEAFDONE {n} pages; scan {t1 - t0:.0f} s, flatten and read {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
 
 
 if __name__ == "__main__": main()

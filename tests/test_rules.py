@@ -1,6 +1,6 @@
 """The contest rules that can be checked by a machine. Run: python -m pytest -q tests"""
 import json, math, os, sys
-import torch
+import numpy as np, torch
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT + "/lift")
 RESERVED = json.load(open(ROOT + "/reserved.json")); CROP = 256
 
@@ -43,3 +43,16 @@ def test_a_wavy_stack_comes_out_flat():
     D, H, W = 96, 256, 256; z, y, x = torch.meshgrid(*[torch.arange(n).float() + .5 - n / 2 for n in (D, H, W)], indexing="ij"); wave = 10 * torch.sin(x / 60) + .08 * y + 6 * torch.cos(y / 50); ph = 2 * math.pi * (z - wave) / 16
     h = leaf.flatten((110 + 70 * torch.cos(ph)).clamp(1, 255), (torch.cos(ph) > .5).float()); m = slice(3, -3); w = wave[0][4::8, 4::8]
     assert w[m, m].std() > 8 and (h[D // 2] - w)[m, m].std() < .5
+
+
+def test_slab_places_points_where_it_took_them():
+    import leaf
+    s = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96); p = s.points((0, 0, 0), s.n, "cpu")[::19, ::37, ::41]; q = s.place(p.reshape(-1, 3).numpy().astype(float)); w = np.stack(np.meshgrid(*[np.arange(n)[::k] + .5 - n / 2 for n, k in zip(s.n, (19, 37, 41))], indexing="ij"), -1).reshape(-1, 3)
+    assert np.abs(q - w).max() < .01 and s.turn in (1, -1)
+
+
+def test_page_is_not_mirrored():
+    """seen from the axis, along the line must be w x up, as in the lift this reader was made with"""
+    import leaf
+    s = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96); c = s.points((48, 255, 255), (50, 258, 258), "cpu").numpy(); w, v, u = c[1, 0, 0] - c[0, 0, 0], c[0, 1, 0] - c[0, 0, 0], c[0, 0, 1] - c[0, 0, 0]
+    assert np.dot(u, -np.cross(w, -v)) > .9 and v[0] < -.9
