@@ -45,13 +45,13 @@ def read_slab(vol, slab, centre, press, net, mark, passes, rot, log=print):
             e = slab.points(lo, hi) - torch.tensor(st, device="cuda").float() - (P / 2 - .5); ins = (e.abs() < P / 2 - .5).all(-1); win = torch.exp(-.5 * (e / 48) ** 2).prod(-1).clamp_min(1e-3) * ins; s = F.grid_sample(torch.stack([v, w, m, g["x"]])[None], (e / (P / 2)).flip(-1)[None], mode="bilinear", align_corners=False)[0]; a = tuple(slice(i, j) for i, j in zip(lo, hi))
             ink[a] += s[0] * win; ws[a] += s[1] * win; mk[a] += s[2] * win; ct[a] += s[3] * win; mw[a] += win
             if n % 10 == 0: log(f"{k + 1} of {len(todo)} cubes, {time.time() - t0:.0f} s")
-    log(f"{n} cubes, {time.time() - t0:.0f} s"); mw.clamp_min_(1e-4); return ct / mw, ink / ws.clamp_min(1e-4), mk / mw, ws > 1e-3
+    log(f"{n} cubes, {time.time() - t0:.0f} s"); mw.clamp_min_(1e-4); ok = ws > 1e-3; return ct.div_(mw).half(), ink.div_(ws.clamp_min_(1e-4)).half(), mk.div_(mw).half(), ok
 
 
 def flatten(ct, mark, grid=8, step=4, outer=10, cg=40, lam=.05):
     """heights (S, H, W) above the slab's middle plane of surfaces that follow the sheets; the same least squares as in one cube, for a wide slab, done twice"""
     def slopes(c, m, sig, smooth):
-        n, conf = directions(c, m, sig); n = n * torch.where(n[:1] < 0, -1., 1.); nw = n[0].clamp_min(.25); f = torch.stack([-n[2] / nw * conf, -n[1] / nw * conf, conf])
+        n, conf = directions(c.float(), m.float(), sig); n = n * torch.where(n[:1] < 0, -1., 1.); nw = n[0].clamp_min(.25); f = torch.stack([-n[2] / nw * conf, -n[1] / nw * conf, conf])
         return L.blur(f[:, None], smooth / 4)[:, 0]
     def solve(f, n):
         D, H, W = n; gh, gw = H // grid, W // grid; s = torch.arange(-D / 2 + 8, D / 2 - 7, step, device=f.device); h = s[:, None, None].expand(len(s), gh, gw).clone(); ys, xs = ((torch.arange(k, device=f.device) + .5) / k * 2 - 1 for k in (gh, gw)); Y, X = torch.meshgrid(ys, xs, indexing="ij"); anc = 1e-3
@@ -75,7 +75,8 @@ def at_depth(s, h, t):
 
 def press_flat(v, h):
     """v (D,H,W) sampled at the heights h (N,H,W)"""
-    D = v.shape[0]; p = h + D / 2 - .5; i = p.floor().long(); f = p - i; ok = (p >= 0) & (p <= D - 1); i = i.clamp(0, D - 2); return (torch.gather(v, 0, i) * (1 - f) + torch.gather(v, 0, i + 1) * f) * ok
+    def part(h): D = v.shape[0]; p = h + D / 2 - .5; i = p.floor().long(); f = p - i; ok = (p >= 0) & (p <= D - 1); i = i.clamp(0, D - 2); return (torch.gather(v, 0, i).float() * (1 - f) + torch.gather(v, 0, i + 1).float() * f) * ok
+    return part(h) if len(h) <= 16 else torch.cat([part(a).to(v.dtype) for a in h.split(16)])
 
 
 def main():
