@@ -58,9 +58,9 @@ def test_slab_places_points_where_it_took_them():
 
 
 def test_page_is_not_mirrored():
-    """seen from the axis, along the line must be w x up, as in the lift this reader was made with"""
+    """the public scans are left-handed (x right, y down, z up), so on the page the line runs along w x up in array axes; the published labels of PHerc. 841 and 1447 read normally this way"""
     import leaf
-    w, v, u = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96).R; assert np.dot(u, -np.cross(w, -v)) > .99 and v[0] < -.99
+    w, v, u = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96).R; assert np.dot(u, np.cross(w, -v)) > .99 and v[0] < -.99
 
 
 def test_slab_bends_with_a_squashed_roll():
