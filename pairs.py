@@ -22,8 +22,8 @@ def segment(scroll, seg):
     d = float(np.nanmedian(np.linalg.norm(np.diff(g[::3], axis=1), axis=-1)))
     if d < 3: q = int(round(6 / max(d, .5))); g = g[::q, ::q]; d *= q                                       # very fine meshes: one vertex in q is enough
     im = []
-    for m in maps: a = np.squeeze(tifffile.imread(m)); im.append(a if a.dtype == np.uint8 else (a / max(a.max(), 1) * 255).astype(np.uint8))
-    H, W = g.shape[:2]; sm = lambda a: F.interpolate(torch.tensor(a[::4, ::4])[None, None].float(), size=(H, W), mode="area" if a.shape[0] > 4 * H else "bilinear")[0, 0].numpy() / 255
+    for m in maps: a = np.squeeze(tifffile.imread(m)); np.save(m[:-4] + ".npy", a if a.dtype == np.uint8 else (a / max(a.max(), 1) * 255).astype(np.uint8)); del a; im.append(np.load(m[:-4] + ".npy", mmap_mode="r"))
+    H, W = g.shape[:2]; sm = lambda a: F.interpolate(torch.tensor(np.array(a[::4, ::4]))[None, None].float(), size=(H, W), mode="area" if a.shape[0] > 4 * H else "bilinear")[0, 0].numpy() / 255
     return dict(scroll=scroll, seg=seg, xyz=g, t=im, f=int(np.clip(math.ceil(d / 1.4), 1, 24)), d=d, ink=np.mean([sm(a) for a in im], 0))
 
 
@@ -32,7 +32,7 @@ def patch(S, i, j, r):
     H, W = S["xyz"].shape[:2]; k = S["f"]; i0, i1, j0, j1 = max(i - r, 0), min(i + r, H), max(j - r, 0), min(j + r, W); g = torch.tensor(S["xyz"][i0:i1, j0:j1]).permute(2, 0, 1)[None]
     f = F.interpolate(torch.nan_to_num(g, nan=-1e6), scale_factor=k, mode="bilinear", align_corners=False)[0].permute(1, 2, 0); t = []     # a map spans the same page as the mesh
     for a in S["t"]:
-        sy, sx = a.shape[0] / H, a.shape[1] / W; c = a[int(i0 * sy):max(int(i1 * sy), int(i0 * sy) + 1), int(j0 * sx):max(int(j1 * sx), int(j0 * sx) + 1)]
+        sy, sx = a.shape[0] / H, a.shape[1] / W; c = np.array(a[int(i0 * sy):max(int(i1 * sy), int(i0 * sy) + 1), int(j0 * sx):max(int(j1 * sx), int(j0 * sx) + 1)])
         t.append(F.interpolate(torch.tensor(c)[None, None].float() / 255, size=f.shape[:2], mode="bilinear", align_corners=False)[0, 0])
     return f, torch.stack(t)
 

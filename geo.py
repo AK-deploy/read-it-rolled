@@ -35,6 +35,25 @@ def read_crop(vol, st, tries=6):
             time.sleep(2 ** t)
 
 
+def top_eig(M):
+    """largest eigenvector of a field of symmetric 3x3 matrices and its two largest eigenvalues, in closed form (the batched GPU solver of recent
+    torch versions asks for tens of GB here)"""
+    M = M.double(); q = M.diagonal(dim1=-2, dim2=-1).mean(-1); E = torch.eye(3, device=M.device, dtype=M.dtype); B = M - q[..., None, None] * E
+    p = ((B * B).sum((-1, -2)) / 6).clamp_min(1e-30).sqrt(); r = (torch.linalg.det(B / p[..., None, None]) / 2).clamp(-1, 1); f = torch.acos(r) / 3
+    e1 = q + 2 * p * torch.cos(f); e3 = q + 2 * p * torch.cos(f + 2 * math.pi / 3); e2 = 3 * q - e1 - e3
+    A = (M - e2[..., None, None] * E) @ (M - e3[..., None, None] * E); k = A.norm(dim=-2).argmax(-1); v = torch.gather(A, -1, k[..., None, None].expand(*A.shape[:-1], 1))[..., 0]
+    return v / v.norm(dim=-1, keepdim=True).clamp_min(1e-30), e1, e2
+
+
+def sheet_normals(x, sig_grad=1.0, sig_int=4.0, m7=None, mix=0.5):
+    """as in the lift, for the setting without the m7 network"""
+    M = L.tensor_field(x, sig_grad, sig_int); tr = M.diagonal(dim1=-2, dim2=-1).sum(-1); v, e1, e2 = top_eig(M / (tr[..., None, None] + 1e-6))
+    return v.float().permute(3, 0, 1, 2), (e1 - e2).float() * (tr > 0.02 * tr[tr > 0].median() if (tr > 0).any() else tr > 0)
+
+
+L.sheet_normals = sheet_normals
+
+
 class Geo(L.Lift):
     """the lift without a reader: sheets of one crop, and the layers on any of its surfaces"""
     def __init__(self, device="cuda"):
