@@ -147,24 +147,24 @@ def read_flat(press, net, ct, seen, h, rows, rot=True, step=128, half=8):
     return np.stack(out)
 
 
-def pages(out, scroll, slab, ct, mk, seen, reader, ink=None, every=3, slides=4, rot=True):
+def pages(out, scroll, slab, ct, mk, seen, ink=None, reader=None, every=3, slides=4, rot=True):
     with torch.no_grad():
         h = flatten(ct * seen, mk, slides); torch.cuda.empty_cache(); D, W = ct.shape[0], ct.shape[2]; t = torch.arange(6, D - 6, every); C, K, N, V = [], [], [], []; sn = seen.half()
         for d in t.tolist():
             hh = h[d:d + 1]; ok = sample(sn, hh)[0] > .5; C.append((sum(sample(ct, hh + e)[0] for e in (-1, 0, 1)) / 3 * ok).byte().cpu().numpy()); K.append(ok.cpu().numpy()); N.append(hh[0, h.shape[1] // 2].cpu().numpy())
             if ink is not None: V.append(((sum(sample(ink, hh + e)[0] for e in range(-2, 3)) / 5 * ok) * 255).byte().cpu().numpy())
-        I = read_flat(*reader, ct, sn, h, t.tolist(), rot)
-    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=I, ct=np.stack(C), ok=np.stack(K), lines=np.stack(N) + slab.B[c, 4::8], depth=(t + .5 - D / 2).numpy(), slice=slab.strip if slab.strip is not None else ct[:, c].byte().cpu().numpy(), at=slab.at.astype(int), R=slab.R, B=slab.B.astype(np.float32), heights=h[t].cpu().numpy(), scroll=scroll, **({"cubes": np.stack(V)} if V else {})); return len(I)
+        I = np.stack(V) if V else read_flat(*reader, ct, sn, h, t.tolist(), rot)
+    c = ct.shape[1] // 2; np.savez_compressed(f"{out}/pages.npz", ink=I, ct=np.stack(C), ok=np.stack(K), lines=np.stack(N) + slab.B[c, 4::8], depth=(t + .5 - D / 2).numpy(), slice=slab.strip if slab.strip is not None else ct[:, c].byte().cpu().numpy(), at=slab.at.astype(int), R=slab.R, B=slab.B.astype(np.float32), heights=h[t].cpu().numpy(), scroll=scroll); return len(I)
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll", choices=sorted(SCROLLS)); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--cubes", action="store_true", help="also read the ink inside every small cube alone, before anything is flattened (slow)"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll", choices=sorted(SCROLLS)); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--quick", action="store_true", help="read the ink on the finished pages and not in single cubes: twice as fast, and less exact"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
     VOL.update(SCROLLS); vol = volume(a.scroll); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
-    press, mark = Press(), Mark(); slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep).bend(volume(a.scroll, 1)); ct, mk, seen, ink = read_slab(vol, slab, mark, press, net if a.cubes else None, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
-    if a.keep: np.savez(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy(), R=slab.R, B=slab.B, strip=slab.strip, **({"ink": (ink * 255).byte().cpu().numpy()} if a.cubes else {}))
-    n = pages(a.out, a.scroll, slab, ct, mk, seen, (press, net), ink)
+    press, mark = Press(), Mark(); slab = Slab(a.scroll, (a.z, a.y, a.x), a.wide, a.deep).bend(volume(a.scroll, 1)); ct, mk, seen, ink = read_slab(vol, slab, mark, press, None if a.quick else net, log=lambda m: print(m, flush=True)); t1 = time.time(); torch.cuda.empty_cache()
+    if a.keep: np.savez(f"{a.out}/slab.npz", ct=ct.byte().cpu().numpy(), mark=(mk * 255).byte().cpu().numpy(), seen=seen.cpu().numpy(), R=slab.R, B=slab.B, strip=slab.strip, **({"ink": (ink * 255).byte().cpu().numpy()} if ink is not None else {}))
+    n = pages(a.out, a.scroll, slab, ct, mk, seen, ink, (press, net))
     print(f"LEAFDONE {n} pages; scan {t1 - t0:.0f} s, flatten and read {time.time() - t1:.0f} s, peak GPU memory {torch.cuda.max_memory_allocated() / 1e9:.1f} GB", flush=True)
 
 

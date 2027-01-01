@@ -39,9 +39,8 @@ def main():
     if have.mean() < .02: print(f"{w} does not pass through this slab\nCHECKDONE"); return
     full = lambda h: F.interpolate(torch.tensor(h)[None, None], size=(N, N), mode="bilinear", align_corners=False)[0, 0].numpy() - z
     off = [np.nanmedian(np.abs(z[::4, ::4][have[::4, ::4]] - (full(h) + z)[::4, ::4][have[::4, ::4]])) for h in Hh]; b = int(np.argmin(off)); e = full(Hh[b]); on = have & K[b]; close = on & (np.abs(e) < 4)
-    print(f"{d['scroll']} {w}: page {b + 1} of {len(I)}; the traced sheet covers {have.mean():.0%} of the page; distance median {np.median(np.abs(e[on])):.1f} voxels, within 4 voxels on {close.sum() / on.sum():.0%}; labelled ink {L_[on].mean():.0%}", flush=True); A = d["cubes"] if "cubes" in d else None; s = I[b].astype(float); rows = [("read on the flat page", s)]
-    if A is not None: rows += [("read in single cubes, then flattened", A[b].astype(float)), ("average of the two", (s + A[b]) / 2)]
-    for name, v in rows: print(f"  {name}: ink AUC {auc(v[on & L_], v[on & ~L_]):.3f} on all of it, {auc(v[close & L_], v[close & ~L_]):.3f} within 4 voxels", flush=True)
+    print(f"{d['scroll']} {w}: page {b + 1} of {len(I)}; the traced sheet covers {have.mean():.0%} of the page; distance median {np.median(np.abs(e[on])):.1f} voxels, within 4 voxels on {close.sum() / on.sum():.0%}; labelled ink {L_[on].mean():.0%}", flush=True); s = I[b].astype(float)
+    print(f"  ink AUC {auc(s[on & L_], s[on & ~L_]):.3f} on all of it, {auc(s[close & L_], s[close & ~L_]):.3f} within 4 voxels", flush=True)
     np.savez_compressed(out + f"/check_{w}.npz", page=b, label=(L_ * 255).astype(np.uint8), have=have, off=np.nan_to_num(e, nan=99).astype(np.float16)); print("CHECKDONE", flush=True)
 
 
