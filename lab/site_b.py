@@ -28,7 +28,7 @@ def main():
     import volume as V, leaf; from leaf import torch, F, LIFT, ROOT, P, CACHE, read_crop
     p, n, ref, ok = sheet(CACHE + "/358b"); q = torch.tensor(p[ok][None] + np.array(K)[:, None, None] * n[ok][None]).cuda().float()      # (5, N, 3)
     with contextlib.redirect_stdout(io.StringIO()): net = leaf.load_reader(f"{LIFT}/weights/argus-v3.pth")[0].eval()
-    cube, vol = V.Cube(net, leaf.Mark()), leaf.volume("PHerc0358"); cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(ROOT + "/lift/umbilicus/umb_PHerc0358.json"))["control_points"]), float)
+    cube, vol = V.Cube(net, leaf.Mark()), V.open_volume(json.load(open(ROOT + "/scrolls.json"))["PHerc0358"]["volume"]); cp = np.array(sorted((c["z"], c["y"], c["x"]) for c in json.load(open(ROOT + "/lift/umbilicus/umb_PHerc0358.json"))["control_points"]), float)
     a = np.unique(np.floor(p[ok] / 128).astype(int), axis=0); S = np.unique((a[:, None] - np.stack(np.meshgrid(*[(0, 1)] * 3, indexing="ij"), -1).reshape(-1, 3)).reshape(-1, 3), axis=0) * 128
     e = torch.arange(P).cuda() - (P - 1) / 2; e = torch.exp(-.5 * (e / (P * .1875)) ** 2); win = (e[:, None, None] * e[:, None] * e).clamp_min(1e-3); num = torch.zeros(q.shape[:2]).cuda(); den = torch.zeros_like(num); t0 = time.time(); done = 0
     with ThreadPoolExecutor(6) as ex:
