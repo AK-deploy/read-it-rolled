@@ -1,4 +1,4 @@
-"""view.py OUT_DIR [--files DIR] [OTHER=LINK ...]: turns the pages leaf.py saved into one file, OUT_DIR/index.html, that opens without a server.
+"""view.py OUT_DIR [--files DIR] [--name NAME] [--start PAGE] [OTHER=LINK ...]: turns the pages leaf.py saved into one file, OUT_DIR/index.html, that opens without a server.
 With --files it writes DIR/index.html and one small picture a page instead, for a web site. Pages that check_page.py held against a hand label get a wipe."""
 import sys, io, os, json, base64, glob, numpy as np
 from PIL import Image, ImageFilter
@@ -31,19 +31,19 @@ def roll(d, px=1024):
 
 
 def main():
-    arg = sys.argv[1:]; out = arg.pop(0); to = arg.pop(arg.index("--files") + 1) if "--files" in arg else None; arg = [a for a in arg if a != "--files"]
+    arg = sys.argv[1:]; out = arg.pop(0); to, name, start = ((arg.pop(arg.index(k) + 1) if k in arg else None) for k in ("--files", "--name", "--start")); arg = [a for a in arg if a not in ("--files", "--name", "--start")]
     if to: os.makedirs(to, exist_ok=True)
 
-    def put(a, name, q=80):
+    def put(a, f, q=80):
         """a picture for the page: inside the file, or next to it"""
         if not to: return jpg(a, q)
-        Image.fromarray(a).save(f"{to}/{name}.webp", quality=q, method=6); return name + ".webp"
+        Image.fromarray(a).save(f"{to}/{f}.webp", quality=q, method=6); return f + ".webp"
     d = np.load(out + "/pages.npz"); I, C, K = d["ink"], d["ct"], d["ok"]; keep = np.flatnonzero(K.mean((1, 2)) > .3); I, C, K = I[keep], C[keep], K[keep]; r = ranges(I, C, K); S = score(I, K); px = 768; im, xs, ys = roll(d); ys = ys[keep]; small = lambda a: np.asarray(Image.fromarray(a).resize((px, px), Image.LANCZOS))
     cover = {}; pages = [put(small(paint(i, c, k, r)), f"p{n + 1:02d}") for n, (i, c, k) in enumerate(zip(I, C, K))]; hand = {}
     for f in sorted(glob.glob(out + "/check_*.npz")):
         c = np.load(f); b = np.flatnonzero(keep == int(c["page"]))
         if len(b): cover[int(b[0])] = float(c["have"].mean()); hand[int(b[0])] = put(small(np.where(c["have"][..., None], np.where(c["label"][..., None] > 127, DARK, PAPER), (60, 58, 55)).astype(np.uint8)), f"h{int(b[0]) + 1:02d}")
-    data = dict(pages=pages, hand=hand, jump=sorted(cover, key=cover.get, reverse=True), slice=put(np.asarray(im.convert("RGB")), "roll", 88), deep=im.height, wide=im.width, x=[round(float(x), 1) for x in xs], lines=[[round(float(v), 1) for v in l] for l in ys], score=S.round(4).tolist(), start=int(S.argmax()), name="PHerc. " + str(d["scroll"])[5:].lstrip("0"), links=[a.split("=", 1) for a in arg])
+    data = dict(pages=pages, hand=hand, jump=sorted(cover, key=cover.get, reverse=True), slice=put(np.asarray(im.convert("RGB")), "roll", 88), deep=im.height, wide=im.width, x=[round(float(x), 1) for x in xs], lines=[[round(float(v), 1) for v in l] for l in ys], score=S.round(4).tolist(), start=int(start) - 1 if start else int(S.argmax()), name=name or "PHerc. " + str(d["scroll"])[5:].lstrip("0"), links=[a.split("=", 1) for a in arg])
     h = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "view.html")).read().replace("/*DATA*/null", json.dumps(data, separators=(",", ":"))); open((to or out) + "/index.html", "w").write(h); print(len(pages), "pages,", len(hand), "with a hand label,", len(h) // 1000, "KB, most ink on page", data["start"] + 1)
 
 
