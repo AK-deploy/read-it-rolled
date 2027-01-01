@@ -1,6 +1,7 @@
 """quick.py OUT.npz tag=ckpt ...: paired test on two scrolls that no tuning here ever sees.
 PHerc0841: the 60,213 public points of villa PR #2877. PHerc1447: hand labels of windings w058 and w060 (YoussefMoNader).
-Crops are drawn once with a fixed seed; each is read alone; all readers see the same crops and the same surfaces."""
+Crops are drawn once with a fixed seed; each is read alone; all readers see the same crops and the same surfaces.
+A tag that ends with _unmirrored gets the same surfaces flipped left to right, which is how the text runs."""
 import sys
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from geo import *
@@ -37,7 +38,7 @@ def main():
                 c = Pz[rng.choice(np.flatnonzero(left))] + rng.uniform(-40, 40, 3); st = np.round(c - P / 2).astype(int); near = (np.abs(Pz - c) < 88).all(1); left &= ~(np.abs(Pz - c) < 70).all(1)
                 z = c[0]; d = np.array([0, c[1] - np.interp(z, cp[:, 0], cp[:, 2]), c[2] - np.interp(z, cp[:, 0], cp[:, 1])])
                 jobs.append((seg, vol, st, d / np.linalg.norm(d), Pz[near], n[near], y[near]))
-    nets = [(t, load_reader(p)[0].eval()) for t, p in specs]; R = {t: [] for t, _ in nets}; Y = []; G = []; C = []; t0 = time.time()
+    seen = {p: load_reader(p)[0].eval() for _, p in specs}; nets = [(t, seen[p]) for t, p in specs]; R = {t: [] for t, _ in nets}; Y = []; G = []; C = []; t0 = time.time()
     with ThreadPoolExecutor(3) as ex:
         for k, ((seg, _, st, d, Pz, n, y), crop) in enumerate(zip(jobs, ex.map(lambda j: read_crop(j[1], j[2]), jobs))):
             g = geo.sheets(crop, d); dev = geo.dev; pz = torch.tensor(Pz - st - (P / 2 - 0.5), device=dev).float(); nn = torch.tensor(n.copy(), device=dev).float()
@@ -46,9 +47,9 @@ def main():
             if k == 0:                                                                   # the shortcut must not change the numbers
                 a, b = (at_points(x, list(read_sheets(geo, x, nets[0][1])), pz) for x in (full, g)); i = a[1]; print("surfaces", len(full["H"]), "->", len(g["H"]), "largest change", float((a[0] - b[0])[:, i].abs().max()), bool((a[1] == b[1]).all()), flush=True)
             for t, net in nets:
-                p, ok = read_sheets(geo, g, net); f = []
+                q = dict(g, u=-g["u"], H=torch.flip(g["H"], (2,))) if t.endswith("_unmirrored") else g; p, ok = read_sheets(geo, q, net); f = []
                 for o in OFF:
-                    v, ins = at_points(g, [p, ok], pz + o * nn); f.append(torch.where(ins & (v[1] > 0.5), v[0] / v[1].clamp_min(1e-3), torch.nan))
+                    v, ins = at_points(q, [p, ok], pz + o * nn); f.append(torch.where(ins & (v[1] > 0.5), v[0] / v[1].clamp_min(1e-3), torch.nan))
                 R[t].append(torch.stack(f).cpu().numpy())
             Y.append(y); G += [seg] * len(y); C += [k] * len(y)
             if k % 10 == 0: print(k, "of", len(jobs), round(time.time() - t0), "s", flush=True)
