@@ -15,7 +15,7 @@ Input: a scroll's public CT volume, its public centre line, and one point inside
 - **Bending the slab.** A straight slab held 66% of the page on winding w058 of PHerc. 1447, and a slab bent around the scroll's centre line held 32%, because that roll is squashed. The slab that follows the papyrus holds 88%.
 - **Slopes of thin layers.** A plain central difference makes close layers look steeper than they are: on made-up layers 12 voxels apart, a slope of 0.20 was measured as 0.238. Smoothing across the gradient direction (1/6, 4/6, 1/6) gives 0.201. The lift we started from has the same bias, 0.238 in the same test.
 - **Sliding columns.** Little. Without it, the share of the page within 4 voxels of the traced sheet changed from 93, 87, 73 and 79% to 91, 85, 76 and 77%.
-- **Which way round the letters are: our mistake.** The December version of this page said the public scans are left-handed and the lift shows its reader mirrored letters. That is wrong. We had judged it from an E and a K, which look the same upside down. The full hand-labelled lines settle it: on PHerc. 841 (w00: N, ΜΟ, ΠΕ, ΕΠ) and PHerc. 1447 (w058, w060) the text stands upright when the page runs down with z, seen from inside the roll with x, y, z right-handed. The lift keeps that and only turns the letters by 180 degrees. Our change had mirrored them. On 70 cubes mirrored letters scored a mean AUC of 0.834 against 0.826, 95% range of the change −0.003 to +0.018, so the reader hardly tells the difference. `tests/test_rules.py` now checks the direction.
+- **Which way round the letters are: our mistake.** The December version of this page said the public scans are left-handed and the lift shows its reader mirrored letters. That is wrong. We had judged it from an E and a K, which look the same when flipped top to bottom. The full hand-labelled lines settle it: on PHerc. 841 (w00: N, ΜΟ, ΠΕ, ΕΠ) and PHerc. 1447 (w058, w060) the text stands upright when the page runs down with z, seen from inside the roll with x, y, z right-handed. The lift keeps that and only turns the letters by 180 degrees. Our change had mirrored them. On 70 cubes mirrored letters scored a mean AUC of 0.834 against 0.826, 95% range of the change −0.003 to +0.018, so the reader hardly tells the difference. `tests/test_rules.py` now checks the direction.
 
 ## What is borrowed
 
@@ -28,7 +28,7 @@ Input: a scroll's public CT volume, its public centre line, and one point inside
 | Centre lines | `lift/umbilicus/`, CC BY-NC 4.0, as shipped by yupengtang |
 | Labels used to check | YoussefMoNader (PHerc. 1447) and the Vesuvius Challenge open data (PHerc. 841) |
 
-Ours: the slab that follows the papyrus, flattening all its sheets together, the slope correction, the way round of the letters, and the page viewer.
+Ours: the slab that follows the papyrus, flattening all its sheets together, the slope correction, and the page viewer.
 
 ## The check
 
