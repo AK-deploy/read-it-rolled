@@ -5,7 +5,7 @@ every depth as a flat page, with the line it follows through the rolled slice. O
 import argparse, contextlib, subprocess
 from iron import *
 from concurrent.futures import ThreadPoolExecutor
-SCROLLS = {**VOL, "PHerc0846A": "20250728152254-9.362um-1.2m-113keV-masked.zarr"}
+SCROLLS = {k: v["volume"].split("/volumes/")[1][:-2] for k, v in json.load(open(ROOT + "/scrolls.json")).items()}
 
 
 class Press(Iron):
