@@ -13,7 +13,7 @@ from ink3d_volume import open_volume, parse_range, run
 
 class Cube:
     """ink in one cube: find its surfaces twice, read each one, put the answers back on the voxels"""
-    def __init__(self, net, mark=None, passes=2): self.net, self.mark, self.passes, self.press, self.valid = net, mark, passes, Press(), None; self.press.mirror = True
+    def __init__(self, net, mark=None, passes=2): self.net, self.mark, self.passes, self.press, self.valid = net, mark, passes, Press(), None
 
     @torch.no_grad()
     def one(self, crop, outward):

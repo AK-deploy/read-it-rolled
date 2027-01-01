@@ -1,7 +1,7 @@
 """quick.py OUT.npz tag=ckpt ...: paired test on two scrolls that no tuning here ever sees.
 PHerc0841: the 60,213 public points of villa PR #2877. PHerc1447: hand labels of windings w058 and w060 (YoussefMoNader).
 Crops are drawn once with a fixed seed; each is read alone; all readers see the same crops and the same surfaces.
-A tag that ends with _unmirrored gets the same surfaces flipped left to right, which is how the text runs."""
+A tag that ends with _mirrored gets the same surfaces flipped left to right, so the reader sees mirrored letters."""
 import sys
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from geo import *
@@ -47,7 +47,7 @@ def main():
             if k == 0:                                                                   # the shortcut must not change the numbers
                 a, b = (at_points(x, list(read_sheets(geo, x, nets[0][1])), pz) for x in (full, g)); i = a[1]; print("surfaces", len(full["H"]), "->", len(g["H"]), "largest change", float((a[0] - b[0])[:, i].abs().max()), bool((a[1] == b[1]).all()), flush=True)
             for t, net in nets:
-                q = dict(g, u=-g["u"], H=torch.flip(g["H"], (2,))) if t.endswith("_unmirrored") else g; p, ok = read_sheets(geo, q, net); f = []
+                q = dict(g, u=-g["u"], H=torch.flip(g["H"], (2,))) if t.endswith("_mirrored") else g; p, ok = read_sheets(geo, q, net); f = []
                 for o in OFF:
                     v, ins = at_points(q, [p, ok], pz + o * nn); f.append(torch.where(ins & (v[1] > 0.5), v[0] / v[1].clamp_min(1e-3), torch.nan))
                 R[t].append(torch.stack(f).cpu().numpy())
