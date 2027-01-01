@@ -38,4 +38,4 @@ New here: the slab that follows the papyrus, flattening all its sheets together,
 
 We also taught the reader on the crooked surfaces that step 3 guesses (`lab/pairs.py`, `lab/tune.py`; 683 cubes of four other scrolls, listed in `lab/training_regions.json`). On 50 test cubes of PHerc. 841 and 1447 it read worse than argus-v3: mean AUC 0.827 against 0.845, 95% range of the change −0.035 to −0.003. It is not used.
 
-Reading the ink on the finished flat page (`--quick`) is twice as fast and was less exact on both slabs where we compared it: AUC 0.843 against 0.884, and 0.706 against 0.783.
+Reading the ink on the finished flat page (`--quick`) saves time but was less exact. At one spot of PHerc. 1447, in two differently shaped slabs, its AUC was 0.843 against 0.884, and 0.706 against 0.783.

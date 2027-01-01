@@ -158,7 +158,7 @@ def pages(out, scroll, slab, ct, mk, seen, ink=None, reader=None, every=3, slide
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll", choices=sorted(SCROLLS)); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--quick", action="store_true", help="read the ink on the finished pages and not in single cubes: twice as fast, and less exact"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll", choices=sorted(SCROLLS)); [ap.add_argument(k, type=int) for k in "zyx"]; ap.add_argument("--wide", type=int, default=1024); ap.add_argument("--deep", type=int, default=192); ap.add_argument("--out", default="pages"); ap.add_argument("--quick", action="store_true", help="read the ink on the finished pages and not in single cubes: faster, and less exact"); ap.add_argument("--keep", action="store_true", help="also save the slab before flattening"); a = ap.parse_args(); t0 = time.time(); os.makedirs(a.out, exist_ok=True)
     VOL.update(SCROLLS); vol = volume(a.scroll); w = f"{LIFT}/weights/argus-v3.pth"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = load_reader(w)[0].eval()       # it prints its whole configuration
