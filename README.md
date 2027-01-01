@@ -15,6 +15,8 @@ python leaf.py PHerc1447 13560 2616 2928 --out pages     # scroll, then z y x in
 python view.py pages                                     # writes pages/index.html, a page-turner for all 60 pages
 ```
 
+For ink on the scan's own voxels, over a whole scroll or a part of it, without pages: `python volume.py PHerc1447 ink.zarr --z 13440:13696`.
+
 Needs an NVIDIA GPU with 16 GB. The scan, the networks (1.1 GB) and the centre line are fetched as needed. 14 scrolls are listed in [scrolls.json](scrolls.json).
 
 ## What was measured
