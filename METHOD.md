@@ -4,18 +4,18 @@
 
 Input: a scroll's public CT volume, its public centre line, and one point inside it.
 
-1. **Take a slab.** 1024 × 1024 voxels along the sheets and 192 through them (about 9 × 9 × 1.7 mm), bent around the scroll's centre line, so that a round roll already starts nearly flat. 49 overlapping cubes of 256³ cover it.
+1. **Bend a slab to the papyrus.** At half resolution the program turns a box to face the sheets at the chosen point and follows one sheet across it. The box takes that shape: 1024 × 1024 voxels along the sheets and 192 through them, about 9 × 9 × 1.7 mm. 49 overlapping cubes of 256³ cover it.
 2. **Find the layers.** In every cube, the m7 network of ScrollPrize/villa marks papyrus surfaces. Gradients of the CT and of that mark give each spot a direction.
 3. **Read the ink in each cube.** Surfaces are bent to follow those directions, and around each one 17 CT layers go to the ink reader argus-v3. The answers go back to the cube's voxels. No cube sees another one.
-4. **Flatten the whole slab at once.** Three steps, each starting from the last one's result:
-   - follow the local directions;
-   - press the slab, measure the directions again, this time over a wide flat window, and correct;
-   - cut the pressed slab into columns (32, then 16 voxels wide), slide every column up and down against its neighbours until their layers line up, and correct. Four rounds.
-
-   Each step is one least-squares problem for the height of every depth, and depths are kept from crossing.
+4. **Flatten the whole slab at once.** One least-squares problem finds the height of every depth, and depths may not cross. It is solved for the local directions, then again on the flattened slab with a wider, flatter window. Then the slab is cut into columns, and every column slides against its neighbours until their layers line up, four rounds. Maps of rock layers are flattened the same way.
 5. **Turn the pages.** Every third depth becomes a flat picture of ink and papyrus.
 
-The last part of step 4 is what makes wide pages work. Local directions alone drift: a small error in tilt adds up over a thousand voxels until the page slides onto the next sheet. Matching columns measures the shift itself, so the error does not add up in the same way. Seismic maps of rock layers are flattened with the same idea.
+## What each part was worth
+
+- **Bending the slab.** A straight slab held 66% of the page on winding w058 of PHerc. 1447, and a slab bent around the scroll's centre line held 32%, because that roll is squashed. The slab that follows the papyrus holds 88%.
+- **Slopes of thin layers.** A plain central difference makes close layers look steeper than they are: on made-up layers 12 voxels apart, a slope of 0.20 was measured as 0.238. Smoothing across the gradient direction (1/6, 4/6, 1/6) gives 0.201. The lift we started from has the same bias, 0.238 in the same test.
+- **Sliding columns.** Little. Without it, the share of the page within 4 voxels of the traced sheet changes from 93, 87, 73 and 79% to 91, 85, 76 and 77%.
+- **Letters the right way round.** The public scans are left-handed (x right, y down, z up), so the lift we started from shows its reader mirrored letters, and our first pages were mirrored too. Unmirrored, argus-v3 goes from a mean AUC of 0.826 to 0.834 on 70 cubes of PHerc. 841 and 1447, and is better on each of the 5 sheets tested. The 95% range of the change, −0.003 to +0.018, still includes zero. The reader argus-v3-rot moves the same way, 0.824 to 0.832.
 
 ## What is borrowed
 
@@ -23,12 +23,12 @@ The last part of step 4 is what makes wide pages work. Local directions alone dr
 |---|---|
 | Reading ink on guessed surfaces inside one cube (step 3) | [yupengtang/vesuvius-3d-ink](https://github.com/yupengtang/vesuvius-3d-ink), MIT |
 | m7 surface directions for crushed papyrus | [xThreeh/crushed-ink](https://github.com/xThreeh/crushed-ink), MIT; the m7 network is from [ScrollPrize/villa](https://github.com/ScrollPrize/villa) |
-| Pressing a cube and measuring its directions a second time | [ameyatanikella/vesuvius-3d-ink](https://github.com/ameyatanikella/vesuvius-3d-ink) and phantom755/papyrus-ink-3d did it first |
+| Pressing a cube and measuring its directions a second time | [ameyatanikella/vesuvius-3d-ink](https://github.com/ameyatanikella/vesuvius-3d-ink) and [phantom755/papyrus-ink-3d](https://github.com/phantom755/papyrus-ink-3d) did it first |
 | The ink reader | [argus-v3](https://huggingface.co/ruiconte/argus-v3) by ruiconte, MIT, built on reader-v3 by Domenico Russo |
 | Centre lines | `lift/umbilicus/`, CC BY-NC 4.0, as shipped by yupengtang |
 | Labels used to check | YoussefMoNader (PHerc. 1447) and the Vesuvius Challenge open data (PHerc. 841) |
 
-New here: the bent slab, flattening a whole slab of sheets together, sliding columns, and the page viewer.
+New here: the slab that follows the papyrus, flattening all its sheets together, the slope correction, the way round of the letters, and the page viewer.
 
 ## The check
 
@@ -37,3 +37,5 @@ New here: the bent slab, flattening a whole slab of sheets together, sliding col
 ## A try that failed
 
 We also taught the reader on the crooked surfaces that step 3 guesses (`lab/pairs.py`, `lab/tune.py`; 683 cubes of four other scrolls, listed in `lab/training_regions.json`). On 50 test cubes of PHerc. 841 and 1447 it read worse than argus-v3: mean AUC 0.827 against 0.845, 95% range of the change −0.035 to −0.003. It is not used.
+
+Reading the ink on the finished flat page (`--quick`) is twice as fast and was less exact on both slabs where we compared it: AUC 0.843 against 0.884, and 0.706 against 0.783.
