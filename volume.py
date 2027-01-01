@@ -13,7 +13,7 @@ from ink3d_volume import open_volume, parse_range, run
 
 class Cube:
     """ink in one cube: find its surfaces twice, read each one, put the answers back on the voxels"""
-    def __init__(self, net, mark=None, passes=2, share=1.): self.net, self.mark, self.passes, self.press, self.valid = net, mark, passes, Press(), None; self.press.share = share
+    def __init__(self, net, mark=None, passes=2): self.net, self.mark, self.passes, self.press, self.valid = net, mark, passes, Press(), None
 
     @torch.no_grad()
     def one(self, crop, outward):
@@ -25,12 +25,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scroll", choices=sorted(SCROLLS)); ap.add_argument("out")
     for k in "zyx": ap.add_argument(f"--{k}", default="", help=f"{k} range a:b in voxels (default: all)")
     ap.add_argument("--shard", default="0/1", help="this process does part i (from 0) of n"); ap.add_argument("--column", type=int, default=6, help="column edge in chunks of 128; smaller needs less GPU memory")
-    ap.add_argument("--surfaces", choices=("m7", "ct", "both"), default="m7", help="what shows where the sheets run: the m7 network, the CT, or both"); ap.add_argument("--passes", type=int, default=2); a = ap.parse_args()
+    ap.add_argument("--surfaces", choices=("m7", "ct"), default="m7", help="what shows where the sheets run"); ap.add_argument("--passes", type=int, default=2); a = ap.parse_args()
     s = json.load(open(ROOT + "/scrolls.json"))[a.scroll]; w = f"{LIFT}/weights/argus-v3.pth"; assert P * s["um"] <= 2500, "a cube may be 2.5 mm at most"
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = leaf.load_reader(w)[0].eval()
     vol = open_volume(s["volume"]); roi = [parse_range(r, n) for r, n in zip((a.z, a.y, a.x), vol.shape)]; umb = json.load(open(f"{ROOT}/lift/umbilicus/umb_{a.scroll}.json"))
-    run(vol, umb, a.out, Cube(net, None if a.surfaces == "ct" else leaf.Mark(), a.passes, .5 if a.surfaces == "both" else 1.), roi, tuple(int(v) for v in a.shard.split("/")), a.column, meta=dict(volume=s["volume"], voxel_um=s["um"], surfaces=a.surfaces, passes=a.passes, reader_sha256=hashlib.sha256(open(w, "rb").read()).hexdigest()))
+    run(vol, umb, a.out, Cube(net, None if a.surfaces == "ct" else leaf.Mark(), a.passes), roi, tuple(int(v) for v in a.shard.split("/")), a.column, meta=dict(volume=s["volume"], voxel_um=s["um"], surfaces=a.surfaces, passes=a.passes, reader_sha256=hashlib.sha256(open(w, "rb").read()).hexdigest()))
 
 
 if __name__ == "__main__": main()

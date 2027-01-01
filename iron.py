@@ -52,8 +52,8 @@ class Iron(Geo):
 
 class Mark:
     """scrollprize/surface_m7_nnunet on one cube, at half resolution (network code: xThreeh/crushed-ink, MIT)"""
-    def __init__(self, folder=ROOT + "/crushed", whole=False):
-        self.whole = whole      # the cube in one go instead of 8 overlapping windows
+    def __init__(self, folder=ROOT + "/crushed", whole=True):
+        self.whole = whole      # the cube in one go; False: 8 overlapping windows of 192, slower and no better (lab/settings.py --ways)
         sys.path.insert(0, folder); from crushed_ink import load_surface, fetch; self.net = load_surface(fetch(f"{folder}/weights/m7.pth"))       # fetch checks the SHA-256
         self.net = self.net.cuda().eval(); g = torch.exp(-.5 * ((torch.arange(96).cuda() - 47.5) / 12) ** 2); self.g = (g[:, None, None] * g[:, None] * g).clamp_min(1e-4)
 
