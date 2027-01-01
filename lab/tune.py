@@ -1,4 +1,5 @@
 """tune.py PAIRS_DIR START.pth OUT.pth STEPS: teach a public reader to read the surfaces the program guesses."""
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from geo import *
 import glob, copy
 

@@ -2,6 +2,7 @@
 Crops on a fixed lattice are read alone and blended as in the full run; the traced sheet is used only to look the result up afterwards.
 SET is w058, w060 (PHerc1447) or the last digits of a PHerc0841 segment; I J SIZE is a window in cells of the traced grid (SIZE 0: list the best windows)."""
 import sys
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from geo import *
 from quick import normals
 import tifffile

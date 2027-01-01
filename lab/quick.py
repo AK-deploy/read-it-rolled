@@ -2,6 +2,7 @@
 PHerc0841: the 60,213 public points of villa PR #2877. PHerc1447: hand labels of windings w058 and w060 (YoussefMoNader).
 Crops are drawn once with a fixed seed; each is read alone; all readers see the same crops and the same surfaces."""
 import sys
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from geo import *
 import tifffile, surface_benchmark_0841 as SB
 from PIL import Image; Image.MAX_IMAGE_PIXELS = None

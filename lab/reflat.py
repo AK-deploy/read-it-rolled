@@ -1,5 +1,6 @@
 """reflat.py OUT_DIR SCROLL Z Y X [SLIDES]: flattens and reads a slab saved with `leaf.py --keep` again, without the scan."""
 import sys
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from leaf import *
 
 

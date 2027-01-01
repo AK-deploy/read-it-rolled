@@ -2,6 +2,7 @@
 Same cubes for every row: PHerc0846A (crushed; labels of HercUeNet), PHerc0841 and PHerc1447. The written side is taken from the traced sheet for all rows,
 so only the surfaces differ. Nothing was trained on these scrolls."""
 import sys
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from iron import *
 from quick import p1447, SB
 import glob

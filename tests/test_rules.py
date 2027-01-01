@@ -6,13 +6,13 @@ RESERVED = json.load(open(ROOT + "/reserved.json")); CROP = 256
 
 
 def test_no_training_crop_touches_a_reserved_third():
-    rows = json.load(open(ROOT + "/training_regions.json")); assert rows
+    rows = json.load(open(ROOT + "/lab/training_regions.json")); assert rows
     for r in rows:
         if r["scroll"] in RESERVED: assert r["z"] + CROP <= RESERVED[r["scroll"]], r
 
 
 def test_test_scrolls_are_not_trained_on():
-    assert not {"PHerc0841", "PHerc1447"} & {r["scroll"] for r in json.load(open(ROOT + "/training_regions.json"))}
+    assert not {"PHerc0841", "PHerc1447"} & {r["scroll"] for r in json.load(open(ROOT + "/lab/training_regions.json"))}
 
 
 def test_a_crop_is_within_the_size_limit():

@@ -3,6 +3,7 @@ Input : the 17 CT layers on a surface that the program itself guessed inside one
 Target: what three public readers (argus-v3, reader-v3, reader-v4) agree on at that spot on the properly traced sheet, from the open data,
         faded to zero as the guessed surface leaves the sheet, so that the student also learns to keep ink on its own sheet.
 Only scrolls outside the tests are used, and nothing from the reserved third of a judged scroll (PHerc0800: z < 16198)."""
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from geo import *
 from s3ls import ls
 import tifffile

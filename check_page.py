@@ -3,7 +3,21 @@ SHEET is w058 or w060 (PHerc1447, YoussefMoNader) or w00, 896 or 405 (ends of PH
 The traced sheet is used only here, after the pages are finished. Finds the page that lies on it and saves the label as it falls on that page."""
 import sys
 from leaf import *
-from show import sheet1447, up
+import tifffile
+from PIL import Image; Image.MAX_IMAGE_PIXELS = None
+
+
+def normals(Pz):
+    with np.errstate(invalid="ignore", divide="ignore"): n = np.cross(np.gradient(Pz, axis=1), np.gradient(Pz, axis=0)); return n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+
+def sheet1447(w):
+    U = "https://huggingface.co/datasets/YoussefMoNader/ink-8um-pherc1447-surfaces/resolve/main/"; f = {n: get(U + f"{w}/{n}", f"{CACHE}/1447/{w}/{n}") for n in ("tifxyz/x.tif", "tifxyz/y.tif", "tifxyz/z.tif", "labels/inklabels.png", "labels/mask.png")}
+    g = np.stack([tifffile.imread(f[f"tifxyz/{c}.tif"]).astype(np.float64) for c in "xyz"], -1); g[~(g[..., 2] > 0)] = np.nan; n = normals(g)
+    ink, m = (np.asarray(Image.open(f[f"labels/{k}.png"]).convert("L"))[:g.shape[0] * 4, :g.shape[1] * 4] for k in ("inklabels", "mask")); return g[..., ::-1].copy(), n[..., ::-1].copy(), ink, m, 4
+
+
+def up(a, k): return F.interpolate(torch.tensor(a.copy()).permute(2, 0, 1)[None].float(), scale_factor=k, mode="bilinear", align_corners=False)[0].permute(1, 2, 0)
 
 
 def traced(name, at):
