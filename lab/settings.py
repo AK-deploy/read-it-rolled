@@ -26,7 +26,7 @@ def read(geo, g, nets):
             if not (m.float().mean((1, 2, 3)) > .02).any(): continue
             inp = L.fast_mad(l, m)[:, None]
             if WAYS:
-                with torch.autocast("cuda", dtype=torch.float16): one = {t: torch.flip(torch.sigmoid(logits(nets[0], torch.flip(inp, tuple(k + 1 for k in t))).float()), t) for t in TURNS["4 ways"]}
+                with torch.autocast("cuda", dtype=torch.float16): one = {t: torch.flip(torch.sigmoid(logits(nets[0], torch.flip(inp, tuple(d + 2 for d in t))).float()), t) for t in TURNS["4 ways"]}
                 for a, t in enumerate(TURNS.values()): o[a, b, i:i + 8] = sum(one[q] for q in t) / len(t)
                 continue
             with torch.autocast("cuda", dtype=torch.float16):
