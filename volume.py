@@ -30,7 +30,7 @@ def main():
     if not os.path.exists(w): subprocess.run([sys.executable, f"{LIFT}/fetch_reader.py", w], check=True)
     with contextlib.redirect_stdout(io.StringIO()): net = leaf.load_reader(w)[0].eval()
     vol = open_volume(s["volume"]); roi = [parse_range(r, n) for r, n in zip((a.z, a.y, a.x), vol.shape)]; umb = json.load(open(f"{ROOT}/lift/umbilicus/umb_{a.scroll}.json"))
-    run(vol, umb, a.out, Cube(net, leaf.Mark() if a.surfaces == "m7" else None, a.passes), roi, tuple(int(v) for v in a.shard.split("/")), a.column, meta=dict(volume=s["volume"], voxel_um=s["um"], surfaces=a.surfaces, passes=a.passes, reader_sha256=hashlib.sha256(open(w, "rb").read()).hexdigest()))
+    run(vol, umb, a.out, Cube(net, None if a.surfaces == "ct" else leaf.Mark(), a.passes), roi, tuple(int(v) for v in a.shard.split("/")), a.column, meta=dict(volume=s["volume"], voxel_um=s["um"], surfaces=a.surfaces, passes=a.passes, reader_sha256=hashlib.sha256(open(w, "rb").read()).hexdigest()))
 
 
 if __name__ == "__main__": main()

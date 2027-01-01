@@ -1,5 +1,6 @@
 """Shared geometry: one CT crop -> curved sampling surfaces (yupengtang's lift, MIT) and the parts we add around it."""
 import os, sys, io, json, time, math, urllib.request
+os.environ.setdefault("TORCH_CPP_LOG_LEVEL", "ERROR")       # on a 16 GB card torch warns when a convolution falls back to a method that needs less memory; the result is the same
 import numpy as np, torch, torch.nn.functional as F
 ROOT = os.path.dirname(os.path.abspath(__file__)); LIFT = os.environ.get("LIFT_DIR", ROOT + "/lift"); CACHE = os.environ.get("CACHE_DIR", ROOT + "/cache"); sys.path[:0] = [LIFT, LIFT + "/benchmark"]
 import ink3d_lift as L
