@@ -19,17 +19,22 @@ def segment(scroll, seg):
     md = [p for p in ls(f"{scroll}/segments/{seg}/mesh/")[1] if f"-on-{vid}-" in p and "-t2" not in p]
     if len(md) != 1: return None
     g = np.stack([tifffile.imread(get(md[0] + f"{c}.tif", f"{CACHE}/{seg}/{c}.tif")).astype(np.float32) for c in "zyx"], -1); g[~(g[..., 0] > 0)] = np.nan
-    H, W = g.shape[:2]; im = [np.squeeze(tifffile.imread(m)).astype(np.float32) / 255 for m in maps]; M = []
-    for a in im:                                                        # mean of the map around every mesh vertex's fine cell, 8 x 8 values per vertex
-        t = torch.tensor(a)[None, None]; M.append(F.interpolate(t, size=(H * 8, W * 8), mode="area" if a.shape[0] > H * 8 else "bilinear")[0, 0].numpy())
-    return dict(scroll=scroll, seg=seg, xyz=g, t=np.stack(M))
+    d = float(np.nanmedian(np.linalg.norm(np.diff(g[::3], axis=1), axis=-1)))
+    if d < 3: q = int(round(6 / max(d, .5))); g = g[::q, ::q]; d *= q                                       # very fine meshes: one vertex in q is enough
+    im = []
+    for m in maps: a = np.squeeze(tifffile.imread(m)); im.append(a if a.dtype == np.uint8 else (a / max(a.max(), 1) * 255).astype(np.uint8))
+    H, W = g.shape[:2]; sm = lambda a: F.interpolate(torch.tensor(a[::4, ::4])[None, None].float(), size=(H, W), mode="area" if a.shape[0] > 4 * H else "bilinear")[0, 0].numpy() / 255
+    return dict(scroll=scroll, seg=seg, xyz=g, t=im, f=int(np.clip(math.ceil(d / 1.4), 1, 24)), d=d, ink=np.mean([sm(a) for a in im], 0))
 
 
 def patch(S, i, j, r):
-    """fine points and teacher values of the mesh around vertex (i, j)"""
-    H, W = S["xyz"].shape[:2]; i0, i1, j0, j1 = max(i - r, 0), min(i + r, H), max(j - r, 0), min(j + r, W); g = torch.tensor(S["xyz"][i0:i1, j0:j1]).permute(2, 0, 1)[None]
-    f = F.interpolate(torch.nan_to_num(g, nan=-1e6), scale_factor=8, mode="bilinear", align_corners=False)[0].permute(1, 2, 0)     # samples at (k+.5)/8-.5, like the map
-    return f, torch.tensor(S["t"][:, i0 * 8:i1 * 8, j0 * 8:j1 * 8])
+    """fine points (about 1.4 voxels apart) and teacher values of the mesh around vertex (i, j)"""
+    H, W = S["xyz"].shape[:2]; k = S["f"]; i0, i1, j0, j1 = max(i - r, 0), min(i + r, H), max(j - r, 0), min(j + r, W); g = torch.tensor(S["xyz"][i0:i1, j0:j1]).permute(2, 0, 1)[None]
+    f = F.interpolate(torch.nan_to_num(g, nan=-1e6), scale_factor=k, mode="bilinear", align_corners=False)[0].permute(1, 2, 0); t = []     # a map spans the same page as the mesh
+    for a in S["t"]:
+        sy, sx = a.shape[0] / H, a.shape[1] / W; c = a[int(i0 * sy):max(int(i1 * sy), int(i0 * sy) + 1), int(j0 * sx):max(int(j1 * sx), int(j0 * sx) + 1)]
+        t.append(F.interpolate(torch.tensor(c)[None, None].float() / 255, size=f.shape[:2], mode="bilinear", align_corners=False)[0, 0])
+    return f, torch.stack(t)
 
 
 def raster(geo, g, f, t, st):
@@ -47,10 +52,10 @@ def main():
     def seg_(a):
         try: return segment(*a)
         except Exception as e: print("skip", a, type(e).__name__, str(e)[:80], flush=True)
-    with ThreadPoolExecutor(8) as ex: S = [s for s in ex.map(seg_, names) if s is not None]
-    print(len(S), "segments", {k: sum(s["scroll"] == k for s in S) for k in TRAIN}, flush=True); vols = {s: volume(s) for s in TRAIN}
+    with ThreadPoolExecutor(4) as ex: S = [s for s in ex.map(seg_, names) if s is not None]
+    print(len(S), "segments", "GB", round(sum(s["xyz"].nbytes + sum(a.nbytes for a in s["t"]) for s in S) / 1e9, 2), "factor", sorted({s["f"] for s in S}), {k: sum(s["scroll"] == k for s in S) for k in TRAIN}, flush=True); vols = {s: volume(s) for s in TRAIN}
     for s in S:
-        d = np.nanmedian(np.linalg.norm(np.diff(s["xyz"], axis=0), axis=-1)); s["r"] = int(math.ceil(150 / d)) + 1; t = s["t"].mean(0); H, W = s["xyz"].shape[:2]; s["ink"] = t[:H * 8, :W * 8].reshape(H, 8, W, 8).mean((1, 3)); s["ok"] = np.isfinite(s["xyz"]).all(-1) & (s["xyz"][..., 0] < TRAIN[s["scroll"]] - 200)
+        s["r"] = int(math.ceil(150 / s["d"])) + 1; s["ok"] = np.isfinite(s["xyz"]).all(-1) & (s["xyz"][..., 0] < TRAIN[s["scroll"]] - 200)
     S = [s for s in S if s["ok"].sum() > 200]
 
     def draw(s, inked):
@@ -78,12 +83,19 @@ def main():
         v = np.mean(s["vote"], 0); s["sg"] = 1 if v[0] > v[1] else -1; print(s["scroll"], s["seg"][:24], "agreement", np.round(v, 2), flush=True)
         if max(v) > 0.45 and max(v) - min(v) > 0.15: good.append(s)
     print(len(good), "segments kept", flush=True); byS = {k: [s for s in good if s["scroll"] == k] for k in TRAIN}; byS = {k: v for k, v in byS.items() if v}; ks = sorted(byS); X, D, Y, K, rows = [], [], [], [], []; t0 = time.time(); part = 0
-    todo = [draw(byS[ks[i % len(ks)]][rng.integers(len(byS[ks[i % len(ks)]]))], rng.random() < 0.75) for i in range(N)]
+    def ahead(ex, fn, gen, n=12):
+        from collections import deque
+        q = deque()
+        for a in gen:
+            q.append(ex.submit(fn, a))
+            if len(q) >= n: yield q.popleft().result()
+        while q: yield q.popleft().result()
+    todo = (draw(byS[ks[i % len(ks)]][rng.integers(len(byS[ks[i % len(ks)]]))], rng.random() < 0.75) for i in range(N))
     def flush():
         nonlocal part, X, D, Y, K
         if X: np.savez(f"{out}/part{part:03d}.npz", x=np.stack(X), d=np.stack(D), y=np.stack(Y), k=np.stack(K)); part += 1; X, D, Y, K = [], [], [], []
     with ThreadPoolExecutor(6) as ex:
-        for q, ((s, st, f, t, n), crop) in enumerate(ex.map(fetch, todo)):
+        for q, ((s, st, f, t, n), crop) in enumerate(ahead(ex, fetch, todo)):
             if (crop > 0).mean() < .4 or not np.linalg.norm(n) > 0: continue
             g = geo.sheets(crop, n / np.linalg.norm(n) * s["sg"]); R = raster(geo, g, f, t, st)
             if R is None: continue
@@ -94,7 +106,7 @@ def main():
             for b, i in enumerate(pick):
                 X.append(torch.where(ok[b], lay[b].clamp(1, 255), 0).round().byte().cpu().numpy()); D.append((torch.where(m, d[i], 99.).clamp(-99, 99)).half().cpu().numpy()); Y.append((tt * 255).round().byte().cpu().numpy()); K.append(ks.index(s["scroll"]))
             rows.append([s["scroll"], s["seg"], *map(int, st)])
-            if len(X) >= 150: flush()
+            if len(X) >= 120: flush()
             if q % 50 == 0: print(q, "of", N, round(time.time() - t0), "s", flush=True)
     flush(); json.dump(rows, open(f"{out}/regions.json", "w")); print("PAIRSDONE", len(rows), flush=True)
 
