@@ -45,6 +45,12 @@ def test_a_wavy_stack_comes_out_flat():
     assert w[m, m].std() > 8 and (h[D // 2] - w)[m, m].std() < .5
 
 
+def test_slopes_are_measured_right_when_layers_are_close():
+    sys.path.insert(0, ROOT); import iron
+    z, y, x = torch.meshgrid(*[torch.arange(96).float()] * 3, indexing="ij")
+    for period in (12, 16, 24): v = (120 + 80 * torch.cos(2 * math.pi * (z - .2 * x) / math.hypot(1, .2) / period)).clamp(1, 255); n = iron.directions(v)[0][:, 8:16, 8:16, 8:16]; assert abs(float((-n[2] / n[0]).mean()) - .2) < .004
+
+
 def test_slab_places_points_where_it_took_them():
     import leaf
     y, x = np.mgrid[:512, :512] / 80; s = leaf.Slab("PHerc1447", (13560, 2616, 2928), 512, 96, B=30 * np.sin(x) + 20 * np.cos(y)); p = s.points((0, 0, 0), s.n, "cpu")[::19, ::37, ::41]; q = s.place(p.reshape(-1, 3).numpy().astype(float)); w = np.stack(np.meshgrid(*[np.arange(n)[::k] + .5 - n / 2 for n, k in zip(s.n, (19, 37, 41))], indexing="ij"), -1).reshape(-1, 3)

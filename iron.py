@@ -10,7 +10,9 @@ from geo import *
 def tensor(x, ref, sig_grad=1.0, sig=(4.0, 4.0, 4.0)):
     """structure tensor on 4-voxel cells; sig: window in voxels along the three axes"""
     v = F.avg_pool3d(L.blur(x[None, None], sig_grad), 2); ins = -F.max_pool3d(-(F.avg_pool3d((ref[None, None] > 0).float(), 2) > .99).float(), 5, 1, 2); g = []
-    for ax in (2, 3, 4): pad = [0] * 6; pad[2 * (4 - ax)] = pad[2 * (4 - ax) + 1] = 1; p = F.pad(v, pad, mode="replicate"); n = p.shape[ax]; g.append((p.narrow(ax, 2, n - 2) - p.narrow(ax, 0, n - 2)) * ins)
+    
+    def even(t, ax): pad = [0] * 6; pad[2 * (4 - ax)] = pad[2 * (4 - ax) + 1] = 1; p = F.pad(t, pad, mode="replicate"); n = t.shape[ax]; return (p.narrow(ax, 0, n) + 4 * t + p.narrow(ax, 2, n)) / 6        # a central difference alone makes close layers look steeper than they are; this smoothing across it cancels that
+    for ax in (2, 3, 4): o = [a for a in (2, 3, 4) if a != ax]; pad = [0] * 6; pad[2 * (4 - ax)] = pad[2 * (4 - ax) + 1] = 1; p = F.pad(even(even(v, o[0]), o[1]), pad, mode="replicate"); n = p.shape[ax]; g.append((p.narrow(ax, 2, n - 2) - p.narrow(ax, 0, n - 2)) * ins)
     def bl(t):
         for ax, s in zip((2, 3, 4), sig): k = L.gauss1d(s / 4, t.device); r = len(k) // 2; sh = [1] * 5; sh[ax] = len(k); pad = [0] * 6; pad[2 * (4 - ax)] = pad[2 * (4 - ax) + 1] = r; t = F.conv3d(F.pad(t, pad, mode="replicate"), k.view(sh))
         return t[0, 0]

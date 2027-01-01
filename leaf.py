@@ -28,12 +28,13 @@ class Slab:
 
     def turn(self, w): w = w / np.linalg.norm(w); z = np.array([1., 0, 0]); v = -(z - (z @ w) * w); v /= np.linalg.norm(v); self.R = np.stack([w, v, -np.cross(w, -v)])
 
+    @torch.no_grad()
     def bend(self, vol1, dev="cuda", deep=640):
         """looks at the scan at half resolution, turns the box to face the papyrus at the point, and follows that one sheet across it"""
         def take(n):
             e = np.array([[a, b, c] for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]) * np.array(n) / 2 @ self.R + self.at / 2; lo, hi = np.floor(e.min(0)).astype(int) - 2, np.ceil(e.max(0)).astype(int) + 3; c = np.zeros(hi - lo, np.uint8); sl = [slice(max(l, 0), min(h, m)) for l, h, m in zip(lo, hi, vol1.shape)]; c[tuple(slice(q.start - l, q.stop - l) for q, l in zip(sl, lo))] = vol1[tuple(sl)]
             x = torch.tensor(c, device=dev).float()[None, None]; A = [torch.arange(k, device=dev) + .5 - k / 2 for k in n]; R = torch.tensor(self.R, device=dev).float(); o = []; S = torch.tensor(c.shape, device=dev)
-            for w in A[0].split(32): W, V, U = torch.meshgrid(w, A[1], A[2], indexing="ij"); p = W[..., None] * R[0] + V[..., None] * R[1] + U[..., None] * R[2] + torch.tensor(self.at / 2 - lo, device=dev).float(); o.append(F.grid_sample(x, (2 * p / S - 1).flip(-1)[None], mode="bilinear", align_corners=False)[0, 0])
+            for w in A[0].split(32): W, V, U = torch.meshgrid(w, A[1], A[2], indexing="ij"); p = W[..., None] * R[0] + V[..., None] * R[1] + U[..., None] * R[2] + torch.tensor(self.at / 2 - lo, device=dev).float(); o.append(F.grid_sample(x, ((2 * p + 1) / S - 1).flip(-1)[None], mode="bilinear", align_corners=False)[0, 0])
             return torch.cat(o)
         for _ in range(2):
             n, conf = directions(take((128, 128, 128)), None); k = slice(8, 24); T = torch.einsum("azyx,bzyx,zyx->ab", *[n[:, k, k, k].double()] * 2, conf[k, k, k].double()).cpu().numpy(); m = np.linalg.eigh(T)[1][:, 2]; m = m if m[0] > 0 else -m; self.turn(m @ self.R)
@@ -55,7 +56,7 @@ class Slab:
 
 def read_slab(vol, slab, mark, press=None, net=None, passes=2, rot=True, log=print):
     """CT, sheet mark and validity in the slab's frame, cubes averaged with a Gaussian window. With a reader, also the ink, every cube read alone."""
-    z = lambda: torch.zeros(slab.n, device="cuda"); ct, mk, mw = z(), z(), z(); ink, ws = (z(), z()) if net else (None, None); todo = slab.cubes(); t0 = time.time(); e8 = np.stack(np.meshgrid(*[np.linspace(0, P, 9)] * 3, indexing="ij"), -1).reshape(-1, 3)
+    torch.cuda.empty_cache(); z = lambda: torch.zeros(slab.n, dtype=torch.float16, device="cuda"); ct, mk, mw = z(), z(), z(); ink, ws = (z(), z()) if net else (None, None); todo = slab.cubes(); t0 = time.time(); e8 = np.stack(np.meshgrid(*[np.linspace(0, P, 9)] * 3, indexing="ij"), -1).reshape(-1, 3)
     with ThreadPoolExecutor(8) as ex:
         for k, (st, crop) in enumerate(zip(todo, ex.map(lambda o: read_crop(vol, np.array(o)), todo))):
             if (crop > 0).mean() < .05: continue
@@ -66,7 +67,7 @@ def read_slab(vol, slab, mark, press=None, net=None, passes=2, rot=True, log=pri
             e = slab.points(lo, hi) - torch.tensor(st, device="cuda").float() - (P / 2 - .5); win = torch.exp(-.5 * (e / 48) ** 2).prod(-1).clamp_min(1e-3) * (e.abs() < P / 2 - .5).all(-1); s = F.grid_sample(torch.stack(f)[None], (e / (P / 2)).flip(-1)[None], mode="bilinear", align_corners=False)[0]; a = tuple(slice(i, j) for i, j in zip(lo, hi)); ct[a] += s[0] * win; mk[a] += s[1] * win; mw[a] += win
             if net: ink[a] += s[2] * win; ws[a] += s[3] * win
             if k % 10 == 9: log(f"{k + 1} of {len(todo)} cubes, {time.time() - t0:.0f} s")
-    ok = mw > 1e-3; mw.clamp_min_(1e-4); ct = ct.div_(mw).half(); return ct, mk.div_(mw).half(), ok & (ct > 0), ink.div_(ws.clamp_min_(1e-4)).half() if net else None
+    ok = mw > 1e-3; mw.clamp_min_(1e-4); ct = ct.div_(mw); return ct, mk.div_(mw), ok & (ct > 0), ink.div_(ws.clamp_min_(1e-4)) if net else None
 
 
 def solve(f, n, outer=10, cg=60, lam=.05, grid=8, step=4):
